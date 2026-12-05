@@ -1,0 +1,6 @@
+{
+  "name": "Project Cherry — A Little World for Sania",
+  "description": "A cozy, interactive 3D virtual birthday world crafted for Sania and her sweet orange cat Cherry.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
