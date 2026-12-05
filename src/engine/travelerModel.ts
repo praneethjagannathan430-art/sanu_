@@ -538,6 +538,50 @@ export function updateTravelerRig(
     elRX = -1.35;
     elLZ = 0.35;
     elRZ = -0.35;
+  } else if (action === 'call') {
+    // Beckoning friendly wave & warm lean toward Cherry
+    bodyY = Math.abs(Math.sin(elapsed * 4.8)) * 0.025;
+    torsoRotX = 0.14;
+    headRotX = 0.1;
+    headRotZ = Math.sin(elapsed * 4.2) * 0.06;
+    kneeLX = 0.08;
+    kneeRX = 0.08;
+    hipLX = -0.06;
+    hipRX = -0.06;
+    shRX = -1.75;
+    shRZ = 0.35 + Math.sin(elapsed * 11) * 0.25;
+    elRX = -0.68 + Math.sin(elapsed * 11) * 0.35;
+    shLX = -0.25;
+    elLX = -0.45;
+  } else if (action === 'toss') {
+    // Playful underhand yarn toss arc
+    const arc = Math.sin(actionProgress * Math.PI);
+    bodyY = 0.05 * arc;
+    torsoRotX = 0.18 * (1 - actionProgress) - 0.12 * actionProgress;
+    torsoRotZ = -0.08 * arc;
+    headRotX = -0.08;
+    shRX = THREE.MathUtils.lerp(0.65, -1.65, Math.min(1, actionProgress * 1.35));
+    elRX = -0.35 - arc * 0.25;
+    shLX = 0.25 * arc;
+    elLX = -0.35;
+  } else if (action === 'dance') {
+    // Joyful celebratory sway & twirl bounce
+    const bounce = Math.abs(Math.sin(elapsed * 7.2)) * 0.085;
+    const sway = Math.sin(elapsed * 3.6);
+    bodyY = bounce;
+    squashY = bounce < 0.02 ? 0.95 : 1.04;
+    torsoRotZ = sway * 0.12;
+    headRotZ = -sway * 0.14;
+    kneeLX = Math.max(0, sway) * 0.28;
+    kneeRX = Math.max(0, -sway) * 0.28;
+    hipLX = -kneeLX * 0.6;
+    hipRX = -kneeRX * 0.6;
+    shLX = -1.45 + sway * 0.45;
+    shRX = -1.45 - sway * 0.45;
+    shLZ = -0.42;
+    shRZ = 0.42;
+    elLX = -0.55 + Math.cos(elapsed * 7.2) * 0.25;
+    elRX = -0.55 - Math.cos(elapsed * 7.2) * 0.25;
   } else if (action === 'scoop' || action === 'pour') {
     // Expressive forward reach & toss/scoop arc
     const swing = Math.sin(actionProgress * Math.PI);

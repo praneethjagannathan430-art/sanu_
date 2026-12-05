@@ -15,6 +15,7 @@ export interface BuiltWorld {
   circles: CircleCollider[];
   interactables: InteractableInfo[];
   clickTargets: THREE.Object3D[];
+  walkableMeshes?: THREE.Object3D[];
   cherryTargets: { x: number; z: number }[];
   bedTarget?: { x: number; y: number; z: number };
   update: (dt: number, elapsed: number) => void;

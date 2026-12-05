@@ -96,6 +96,8 @@ export default function App() {
       <WorldHud
         onSelectWorld={(w) => engineRef.current?.transitionToWorld(w)}
         onInteract={() => engineRef.current?.triggerPrimaryInteraction()}
+        onCallCherry={() => engineRef.current?.callCherry()}
+        onTossYarn={() => engineRef.current?.tossYarnBall()}
         onMakeWish={() => engineRef.current?.openWishModal()}
         onSubmitWish={handleSubmitWish}
         onCelebrateGift={() => engineRef.current?.celebrateGiftReward()}

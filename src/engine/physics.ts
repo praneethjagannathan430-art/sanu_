@@ -18,7 +18,7 @@ export const WORLD_META: Record<WorldId, WorldMeta> = {
     title: 'The Rainy Bedroom',
     subtitle: 'Soft rain on the glass, warm lamp light',
     objectiveLabel: 'Starlight Keepsakes',
-    spawn: { x: 0.6, z: 2.3, yaw: Math.PI - 0.3 },
+    spawn: { x: -0.35, z: 0.95, yaw: Math.PI - 0.2 },
     cherrySpawn: { x: -1.45, z: -2.55, behavior: 'sleeping' },
   },
   garden: {
@@ -36,7 +36,7 @@ export const WORLD_META: Record<WorldId, WorldMeta> = {
     title: 'The Little Cottage',
     subtitle: 'Crackling hearth, timber warmth, quiet rest',
     objectiveLabel: 'Hearth Keepsakes',
-    spawn: { x: 0.2, z: 2.8, yaw: Math.PI },
+    spawn: { x: 1.25, z: 1.45, yaw: Math.PI + 0.25 },
     cherrySpawn: { x: -1.05, z: -1.75, behavior: 'sitting' },
   },
   birthday: {
@@ -155,6 +155,18 @@ export function resolvePlayerMovement(
   return clampToBounds(afterCircles, bounds, radius);
 }
 
+export function resolveGroundTapTarget(
+  tapPoint: Vec2,
+  bounds: WorldBounds,
+  radius: number,
+  boxes: readonly AABBCollider[],
+  circles: readonly CircleCollider[],
+): Vec2 {
+  const afterBoxes = resolveAABBCollisions(tapPoint, radius, boxes);
+  const afterCircles = resolveCircleCollisions(afterBoxes, radius, circles);
+  return clampToBounds(afterCircles, bounds, radius);
+}
+
 export function findNearestInteractable(
   playerPos: Vec2,
   interactables: readonly InteractableInfo[],
@@ -224,11 +236,14 @@ export function decideNextCherryBehavior(input: CherryAIInput): CherryAIDecision
   if (currentBehavior === 'stretching') {
     return { nextBehavior: 'idle', duration: 2.5 };
   }
-  if (currentBehavior === 'petted') {
+  if (currentBehavior === 'petted' || currentBehavior === 'pouncing') {
     return { nextBehavior: 'sitting', duration: 3.5 };
   }
   if (currentBehavior === 'chasing') {
     return { nextBehavior: 'sitting', duration: 3.0 };
+  }
+  if (currentBehavior === 'grooming') {
+    return { nextBehavior: 'idle', duration: 3.2 };
   }
 
   // In the birthday garden, Cherry stays happily near the cake/player
@@ -236,7 +251,10 @@ export function decideNextCherryBehavior(input: CherryAIInput): CherryAIDecision
     if (distToPlayer > 4.2) {
       return { nextBehavior: 'following', duration: 3.5 };
     }
-    return rngValue < 0.55
+    if (rngValue < 0.25) {
+      return { nextBehavior: 'grooming', duration: 3.0 };
+    }
+    return rngValue < 0.62
       ? { nextBehavior: 'sitting', duration: 4.5 }
       : { nextBehavior: 'idle', duration: 3.5 };
   }
@@ -252,7 +270,10 @@ export function decideNextCherryBehavior(input: CherryAIInput): CherryAIDecision
     if (rngValue < 0.55) {
       return { nextBehavior: 'walking', duration: 3.8 };
     }
-    if (rngValue < 0.85) {
+    if (rngValue < 0.72) {
+      return { nextBehavior: 'grooming', duration: 3.0 };
+    }
+    if (rngValue < 0.9) {
       return { nextBehavior: 'sitting', duration: 4.0 };
     }
     return { nextBehavior: 'idle', duration: 3.0 };
@@ -267,10 +288,13 @@ export function decideNextCherryBehavior(input: CherryAIInput): CherryAIDecision
   if (distToPlayer > 3.2 && rngValue < 0.5) {
     return { nextBehavior: 'following', duration: 3.5 };
   }
-  if (rngValue < 0.35) {
+  if (rngValue < 0.32) {
     return { nextBehavior: 'walking', duration: 3.6 };
   }
-  if (rngValue < 0.72) {
+  if (rngValue < 0.52) {
+    return { nextBehavior: 'grooming', duration: 3.2 };
+  }
+  if (rngValue < 0.76) {
     return { nextBehavior: 'sitting', duration: 5.0 };
   }
   if (rngValue < 0.9) {

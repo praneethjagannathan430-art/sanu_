@@ -94,3 +94,39 @@ export function easeOutBack(t: number): number {
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(clamped - 1, 3) + c1 * Math.pow(clamped - 1, 2);
 }
+
+export function computeMagneticPull(
+  itemPos: Vec2,
+  playerPos: Vec2,
+  magnetRadius: number,
+  dt: number,
+  pullSpeed = 4.2,
+): Vec2 {
+  const dx = playerPos.x - itemPos.x;
+  const dz = playerPos.z - itemPos.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 1e-5 || dist > magnetRadius) {
+    return itemPos;
+  }
+  const step = Math.min(dist, pullSpeed * Math.max(0, dt));
+  return {
+    x: itemPos.x + (dx / dist) * step,
+    z: itemPos.z + (dz / dist) * step,
+  };
+}
+
+export function applyMobileJoystickDeadzone(
+  nx: number,
+  ny: number,
+  deadzone = 0.14,
+): { x: number; y: number } {
+  const mag = Math.hypot(nx, ny);
+  if (mag <= deadzone) return { x: 0, y: 0 };
+  const clampedMag = Math.min(1, mag);
+  const scaled = (clampedMag - deadzone) / (1 - deadzone);
+  const smooth = scaled * (0.45 + 0.55 * scaled);
+  return {
+    x: (nx / mag) * smooth,
+    y: (ny / mag) * smooth,
+  };
+}

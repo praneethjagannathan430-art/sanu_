@@ -8,7 +8,7 @@ function createSunsetSkyDome(): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x283054) },
+      topColor: { value: new THREE.Color(0x21294a) },
       midColor: { value: new THREE.Color(0xb66b79) },
       horizonColor: { value: new THREE.Color(0xf6b374) },
     },
@@ -25,10 +25,23 @@ function createSunsetSkyDome(): THREE.Mesh {
       uniform vec3 topColor;
       uniform vec3 midColor;
       uniform vec3 horizonColor;
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
       void main() {
-        float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y, 0.0, 1.0);
         vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
         col = mix(col, topColor, smoothstep(0.28, 0.85, h));
+        vec3 grid = dir * 68.0;
+        vec3 cell = floor(grid);
+        vec3 f = fract(grid) - 0.5;
+        float r = hash(cell);
+        float d = length(f);
+        float starMask = smoothstep(0.14, 0.025, d) * step(0.955, r) * smoothstep(0.22, 0.62, h);
+        col += vec3(1.0, 0.95, 0.84) * starMask * 0.9;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -45,6 +58,27 @@ export function buildBirthdayWorld(
   const fog = new THREE.FogExp2(0xb87478, 0.021);
 
   group.add(createSunsetSkyDome());
+
+  // Soft Glowing Crescent Moon in the twilight sky
+  const moonGroup = new THREE.Group();
+  moonGroup.position.set(11, 13.5, -26);
+  const moonDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 18, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff0cc }),
+  );
+  const moonHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: textures.glowOrb,
+      color: 0xffe4ad,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  moonHalo.scale.set(5.2, 5.2, 1);
+  moonGroup.add(moonDisc, moonHalo);
+  group.add(moonGroup);
 
   // Golden Sunset Lighting
   const hemi = new THREE.HemisphereLight(0xffcfb3, 0x4b5c43, 0.9);
@@ -156,6 +190,20 @@ export function buildBirthdayWorld(
       bulb.position.y -= 0.05;
       group.add(bulb);
       fairyBulbs.push(bulb);
+
+      // Pastel bunting flag pennants along the outer perimeter cords
+      const flagColors = [0xf7b2c4, 0xffe09c, 0xa8d8ea, 0xffb899];
+      const flag = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.18, 3),
+        new THREE.MeshStandardMaterial({
+          color: flagColors[b % flagColors.length],
+          roughness: 0.72,
+        }),
+      );
+      flag.position.copy(p);
+      flag.position.y -= 0.15;
+      flag.rotation.x = Math.PI;
+      group.add(flag);
     }
   }
 
@@ -317,7 +365,18 @@ export function buildBirthdayWorld(
   for (let i = 0; i < lanternCount; i++) {
     const lGroup = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.36, 10), lanternBodyMat);
-    lGroup.add(body);
+    const lHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: textures.glowOrb,
+        color: 0xffbe75,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    lHalo.scale.set(1.15, 1.15, 1);
+    lGroup.add(body, lHalo);
     const ang = (i / lanternCount) * Math.PI * 2;
     const rad = 5.5 + (i % 3) * 2.4;
     const bx = Math.cos(ang) * rad;
@@ -408,6 +467,43 @@ export function buildBirthdayWorld(
   fireworksProxy.userData = { interactId: 'fireworks_stand' };
   group.add(fireworksProxy);
 
+  // Stacked Pastel Wrapped Birthday Gift Boxes near the table (-2.15, 0, -1.55)
+  const giftStack = new THREE.Group();
+  giftStack.position.set(-2.15, 0, -1.55);
+  const box1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.38, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0xf4b6c2, roughness: 0.55 }),
+  );
+  box1.position.y = 0.19;
+  box1.castShadow = true;
+  const ribbon1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.39, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.35 }),
+  );
+  ribbon1.position.y = 0.19;
+  const box2 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.28, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0xaed4e6, roughness: 0.55 }),
+  );
+  box2.position.set(0.02, 0.52, 0);
+  box2.rotation.y = 0.35;
+  box2.castShadow = true;
+  const giftBow = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.09, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffd268, emissive: 0xffb340, emissiveIntensity: 0.35 }),
+  );
+  giftBow.position.set(0.02, 0.72, 0);
+  giftStack.add(box1, ribbon1, box2, giftBow);
+  group.add(giftStack);
+
+  const giftStackProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.55, 0.9, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  giftStackProxy.position.set(-2.15, 0.45, -1.55);
+  giftStackProxy.userData = { interactId: 'gift_stack' };
+  group.add(giftStackProxy);
+
   // Sunset Sky Fireworks Show (5 colorful shells with rising rocket streak -> starburst!)
   const shellColors = [0xffa6c4, 0xffe28a, 0x9fe0ff, 0xff9e7d, 0xd8b8ff];
   const starsPerShell = 32;
@@ -483,13 +579,20 @@ export function buildBirthdayWorld(
     }
   };
 
+  let giftCheerTimer = 0;
+
   return {
     group,
     background,
     fog,
     bounds: { minX: -8.8, maxX: 8.8, minZ: -8.8, maxZ: 8.8 },
     boxes: [],
-    circles: [...circles, { x: 0, z: 0, radius: 1.35 }, { x: 2.35, z: -2.0, radius: 0.45 }],
+    circles: [
+      ...circles,
+      { x: 0, z: 0, radius: 1.35 },
+      { x: 2.35, z: -2.0, radius: 0.45 },
+      { x: -2.15, z: -1.55, radius: 0.52 },
+    ],
     interactables: [
       {
         id: 'cake',
@@ -509,15 +612,27 @@ export function buildBirthdayWorld(
         z: -2.0,
         radius: 1.9,
       },
+      {
+        id: 'gift_stack',
+        label: 'Wrapped Birthday Presents',
+        actionHint: 'Shake the birthday presents',
+        x: -2.15,
+        y: 0.65,
+        z: -1.55,
+        radius: 1.9,
+      },
     ],
-    clickTargets: [cakeProxy, fireworksProxy],
+    clickTargets: [cakeProxy, fireworksProxy, giftStackProxy],
+    walkableMeshes: [ground],
     cherryTargets: [
       { x: 1.4, z: 1.2 },
       { x: -1.4, z: 1.1 },
       { x: 0.8, z: 1.7 },
     ],
     onAction: (action: string) => {
-      if (action === 'light_candles') {
+      if (action === 'shake_gifts') {
+        giftCheerTimer = 1.6;
+      } else if (action === 'light_candles') {
         candlesLit = true;
         candleCascadeTimer = 0;
         wishActive = false;
@@ -580,10 +695,18 @@ export function buildBirthdayWorld(
         l.mesh.rotation.y = elapsed * 0.2 + i;
       }
 
-      // Subtle fairy light pulse
+      // Subtle fairy light pulse + gift bounce
       for (let i = 0; i < fairyBulbs.length; i++) {
         const s = 0.9 + Math.sin(elapsed * 2.5 + i * 0.5) * 0.14;
         fairyBulbs[i].scale.setScalar(s);
+      }
+      if (giftCheerTimer > 0) {
+        giftCheerTimer = Math.max(0, giftCheerTimer - dt);
+        giftStack.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.18;
+        giftBow.rotation.y += dt * 8;
+      } else {
+        giftStack.position.y = 0;
+        giftBow.rotation.y += dt * 1.4;
       }
 
       // Fireflies

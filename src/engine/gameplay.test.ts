@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyMobileJoystickDeadzone,
   checkCollectiblePickups,
+  computeMagneticPull,
   computeParabolicArc,
   easeOutBack,
   getTotalCollectionProgress,
@@ -42,4 +44,21 @@ test('computeParabolicArc and easeOutBack produce smooth leap peaks and overshoo
   assert.equal(easeOutBack(0), 0);
   assert.equal(easeOutBack(1), 1);
   assert.ok(easeOutBack(0.65) > 1.0);
+});
+
+test('computeMagneticPull pulls nearby collectibles smoothly toward player without overshooting', () => {
+  const far = computeMagneticPull({ x: 5, z: 5 }, { x: 0, z: 0 }, 2.2, 0.1);
+  assert.deepEqual(far, { x: 5, z: 5 });
+
+  const near = computeMagneticPull({ x: 1.5, z: 0 }, { x: 0, z: 0 }, 2.2, 0.1, 4.0);
+  assert.ok(Math.abs(near.x - 1.1) < 1e-6);
+  assert.equal(near.z, 0);
+});
+
+test('applyMobileJoystickDeadzone zeros micro jitter and smooths ramp', () => {
+  assert.deepEqual(applyMobileJoystickDeadzone(0.05, -0.05, 0.14), { x: 0, y: 0 });
+  const slow = applyMobileJoystickDeadzone(0.5, 0, 0.14);
+  assert.ok(slow.x > 0 && slow.x < 0.5);
+  const full = applyMobileJoystickDeadzone(0, 1, 0.14);
+  assert.ok(Math.abs(full.y - 1) < 1e-6);
 });

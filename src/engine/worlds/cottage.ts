@@ -67,17 +67,23 @@ export function buildCottageWorld(
 
   const timberMat = new THREE.MeshStandardMaterial({
     map: textures.woodDark,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.014,
     color: 0xffffff,
-    roughness: 0.72,
+    roughness: 0.7,
     metalness: 0.06,
   });
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.woodFloor,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     color: 0xffffff,
-    roughness: 0.72,
+    roughness: 0.7,
   });
   const plasterMat = new THREE.MeshStandardMaterial({
     map: textures.plasterWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.01,
     color: 0xf1e3d1,
     roughness: 0.88,
   });
@@ -90,7 +96,13 @@ export function buildCottageWorld(
 
   const rug = new THREE.Mesh(
     new THREE.BoxGeometry(4.4, 0.025, 3.2),
-    new THREE.MeshStandardMaterial({ map: textures.wovenRug, color: 0xffffff, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({
+      map: textures.wovenRug,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      color: 0xffffff,
+      roughness: 0.94,
+    }),
   );
   rug.position.set(-0.3, 0.015, -0.35);
   rug.receiveShadow = true;
@@ -160,7 +172,12 @@ export function buildCottageWorld(
   group.add(hill1, extTree);
 
   // Stone Fireplace (back-left)
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x7c746c, roughness: 0.92 });
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0x7c746c,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
+    roughness: 0.92,
+  });
   const fpGroup = new THREE.Group();
   fpGroup.position.set(-2.35, 0, -3.35);
   const fpBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.15), stoneMat);
@@ -179,7 +196,38 @@ export function buildCottageWorld(
     new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.95 }),
   );
   fpBack.position.set(0, 0.75, -0.35);
-  fpGroup.add(fpBase, fpPillarL, fpPillarR, fpChimney, fpMantel, fpBack);
+
+  // Brass Mantel Clock + Tiny Ceramic Vase on Mantelpiece
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xcfa465, metalness: 0.65, roughness: 0.28 });
+  const clockBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.12, 16), brassMat);
+  clockBody.rotation.x = Math.PI / 2;
+  clockBody.position.set(0, 1.7, 0.15);
+  const clockFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.1, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfff5e4 }),
+  );
+  clockFace.position.set(0, 1.7, 0.215);
+  fpGroup.add(fpBase, fpPillarL, fpPillarR, fpChimney, fpMantel, fpBack, clockBody, clockFace);
+
+  // Firewood Basket beside the Hearth
+  const basket = new THREE.Group();
+  basket.position.set(-1.35, 0, 0.35);
+  const basketRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.18, 0.22, 12, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x8f6642, roughness: 0.85, side: THREE.DoubleSide }),
+  );
+  basketRim.position.y = 0.11;
+  basket.add(basketRim);
+  for (let i = 0; i < 3; i++) {
+    const bLog = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.34, 8),
+      new THREE.MeshStandardMaterial({ color: 0x5c3e2a, roughness: 0.9 }),
+    );
+    bLog.position.set((i - 1) * 0.07, 0.2, 0);
+    bLog.rotation.z = 0.25 * (i - 1);
+    basket.add(bLog);
+  }
+  fpGroup.add(basket);
 
   // Logs & animated flames
   const logMat = new THREE.MeshStandardMaterial({ color: 0x452b1a, roughness: 0.9 });
@@ -210,6 +258,7 @@ export function buildCottageWorld(
   // Hanging Fairy Jars pivoted from ceiling beams (sway gently & light up in a cascading wave!)
   const fairyJarMaterials: THREE.MeshStandardMaterial[] = [];
   const fairyJarPivots: THREE.Group[] = [];
+  const fairyJarHalos: THREE.Sprite[] = [];
   const fairyJarCoords: [number, number][] = [
     [-2.4, -0.95],
     [-0.5, -0.95],
@@ -230,10 +279,23 @@ export function buildCottageWorld(
     });
     const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 10), jarMat);
     jar.position.y = -0.78;
-    pivot.add(cord, jar);
+    const jHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: textures.glowOrb,
+        color: 0xffc878,
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    jHalo.position.y = -0.78;
+    jHalo.scale.set(0.65, 0.65, 1);
+    pivot.add(cord, jar, jHalo);
     group.add(pivot);
     fairyJarMaterials.push(jarMat);
     fairyJarPivots.push(pivot);
+    fairyJarHalos.push(jHalo);
   }
 
   // Rising Golden Hearth Embers (triggered by stoking hearth)
@@ -442,6 +504,7 @@ export function buildCottageWorld(
       },
     ],
     clickTargets: [chairProxy, winProxy, shelfProxy, fireplaceProxy, teaProxy],
+    walkableMeshes: [floor, rug],
     cherryTargets: [
       { x: -1.05, z: -1.75 },
       { x: 0.9, z: -0.5 },
@@ -479,7 +542,9 @@ export function buildCottageWorld(
         fairyJarPivots[i].rotation.z = Math.sin(elapsed * 1.4 + i * 1.1) * 0.05;
         if (fairyLitTimer >= 0) {
           const jarProgress = Math.max(0, Math.min(1, (fairyLitTimer - i * 0.14) / 0.35));
-          fairyJarMaterials[i].emissiveIntensity = 0.25 + jarProgress * 1.2;
+          fairyJarMaterials[i].emissiveIntensity = 0.25 + jarProgress * 1.25;
+          fairyJarHalos[i].scale.setScalar(0.65 + jarProgress * 0.7);
+          (fairyJarHalos[i].material as THREE.SpriteMaterial).opacity = 0.3 + jarProgress * 0.52;
         }
       }
       if (fairyLitTimer >= 0) {

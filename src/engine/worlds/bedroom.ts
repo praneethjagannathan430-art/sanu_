@@ -42,8 +42,10 @@ export function buildBedroomWorld(
   // Floor
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.woodFloor,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     color: 0xffffff,
-    roughness: 0.72,
+    roughness: 0.7,
     metalness: 0.05,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 8.2), floorMat);
@@ -56,8 +58,10 @@ export function buildBedroomWorld(
     new THREE.BoxGeometry(4.2, 0.025, 3.1),
     new THREE.MeshStandardMaterial({
       map: textures.wovenRug,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
       color: 0xffffff,
-      roughness: 0.95,
+      roughness: 0.94,
       metalness: 0.0,
     }),
   );
@@ -68,14 +72,18 @@ export function buildBedroomWorld(
   // Walls (warm cream plaster, back wall with large window opening)
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.plasterWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.008,
     color: 0xf4eadc,
     roughness: 0.88,
     metalness: 0.02,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     map: textures.woodDark,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.01,
     color: 0xffffff,
-    roughness: 0.6,
+    roughness: 0.58,
     metalness: 0.08,
   });
 
@@ -166,6 +174,43 @@ export function buildBedroomWorld(
   curtainRod.rotation.z = Math.PI / 2;
   curtainRod.position.set(-1.0, 3.12, -3.72);
   group.add(curtainL, curtainR, curtainRod);
+
+  // Baseboards along walls for clean interior grounding
+  const baseboardL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 8.1), trimMat);
+  baseboardL.position.set(-4.58, 0.07, 0);
+  const baseboardR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 8.1), trimMat);
+  baseboardR.position.set(4.58, 0.07, 0);
+  const baseboardBack = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 0.06), trimMat);
+  baseboardBack.position.set(0, 0.07, -3.84);
+  group.add(baseboardL, baseboardR, baseboardBack);
+
+  // Soft translucent moonlight shaft streaming from the rainy window onto the floor
+  const moonlightMat = new THREE.MeshBasicMaterial({
+    map: textures.glowOrb,
+    color: 0xaac4f0,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const moonlightShaft = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.8), moonlightMat);
+  moonlightShaft.position.set(-1.0, 0.88, -2.15);
+  moonlightShaft.rotation.x = -Math.PI / 3.1;
+  group.add(moonlightShaft);
+
+  // Twinkling warm fairy lights draped across the window curtain rod
+  const windowFairyOrbs: THREE.Mesh[] = [];
+  const fairyOrbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const fx = THREE.MathUtils.lerp(-2.55, 0.55, t);
+    const sag = Math.sin(t * Math.PI) * 0.24;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), fairyOrbMat);
+    orb.position.set(fx, 3.06 - sag, -3.66);
+    group.add(orb);
+    windowFairyOrbs.push(orb);
+  }
 
   // Window cushion / cozy spot near the window where Cherry sleeps initially
   const windowCushion = new THREE.Group();
@@ -262,6 +307,8 @@ export function buildBedroomWorld(
     new THREE.BoxGeometry(2.1, 0.16, 1.85),
     new THREE.MeshStandardMaterial({
       map: textures.quiltFabric,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.012,
       color: 0xffffff,
       roughness: 0.88,
     }),
@@ -308,7 +355,19 @@ export function buildBedroomWorld(
     new THREE.MeshBasicMaterial({ color: 0xffe7bd }),
   );
   lampBulb.position.set(0, 1.04, 0);
-  nightstand.add(standBody, lampBase, lampShade, lampBulb);
+  const lampHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: textures.glowOrb,
+      color: 0xffc77a,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  lampHalo.position.set(0, 1.08, 0);
+  lampHalo.scale.set(1.35, 1.35, 1);
+  nightstand.add(standBody, lampBase, lampShade, lampBulb, lampHalo);
 
   // Ceramic mug + rising warm steam wisps + tiny books on nightstand
   const mug = new THREE.Mesh(
@@ -498,10 +557,62 @@ export function buildBedroomWorld(
   recordProxy.position.set(-4.0, 1.25, -0.4);
   recordProxy.userData = { interactId: 'record_player' };
 
-  group.add(windowProxy, bedProxy, booksProxy, treatProxy, recordProxy);
+  // Tall Warm Standing Corner Lamp (back-right corner, interactive mood dimmer!)
+  const floorLamp = new THREE.Group();
+  floorLamp.position.set(3.85, 0, -3.25);
+  const fLampBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.24, 0.06, 14),
+    new THREE.MeshStandardMaterial({ color: 0x8f6b47, roughness: 0.35, metalness: 0.55 }),
+  );
+  fLampBase.position.y = 0.03;
+  const fLampPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.034, 1.55, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc29a5e, roughness: 0.3, metalness: 0.68 }),
+  );
+  fLampPole.position.y = 0.8;
+  fLampPole.castShadow = true;
+  const fLampShadeMat = new THREE.MeshStandardMaterial({
+    color: 0xffebd1,
+    emissive: 0xffb35c,
+    emissiveIntensity: 0.82,
+    roughness: 0.7,
+    side: THREE.DoubleSide,
+  });
+  const fLampShade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.28, 0.34, 18, 1, true),
+    fLampShadeMat,
+  );
+  fLampShade.position.y = 1.62;
+  const fLampHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: textures.glowOrb,
+      color: 0xffcb85,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  fLampHalo.position.y = 1.62;
+  fLampHalo.scale.set(1.6, 1.6, 1);
+  const cornerLampLight = new THREE.PointLight(0xffbe75, 2.1, 8, 1.6);
+  cornerLampLight.position.set(3.85, 1.62, -3.25);
+  group.add(cornerLampLight);
+  floorLamp.add(fLampBase, fLampPole, fLampShade, fLampHalo);
+  group.add(floorLamp);
+
+  const floorLampProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.38, 0.38, 1.9, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  floorLampProxy.position.set(3.85, 0.95, -3.25);
+  floorLampProxy.userData = { interactId: 'lamp' };
+
+  group.add(windowProxy, bedProxy, booksProxy, treatProxy, recordProxy, floorLampProxy);
 
   let recordSpinning = false;
   let treatAnimTimer = -1;
+  let warmEveningBoost = true;
 
   return {
     group,
@@ -513,7 +624,7 @@ export function buildBedroomWorld(
       { minX: 2.05, maxX: 3.05, minZ: -3.05, maxZ: -2.05 }, // Nightstand
       { minX: -4.55, maxX: -3.7, minZ: -1.25, maxZ: 0.45 }, // Bookshelf
     ],
-    circles: [],
+    circles: [{ x: 3.85, z: -3.25, radius: 0.35 }],
     interactables: [
       {
         id: 'window',
@@ -560,8 +671,18 @@ export function buildBedroomWorld(
         z: -0.4,
         radius: 1.75,
       },
+      {
+        id: 'lamp',
+        label: 'Corner Glow Lamp',
+        actionHint: 'Switch warm evening glow',
+        x: 3.55,
+        y: 1.2,
+        z: -2.95,
+        radius: 1.65,
+      },
     ],
-    clickTargets: [windowProxy, bedProxy, booksProxy, treatProxy, recordProxy],
+    clickTargets: [windowProxy, bedProxy, booksProxy, treatProxy, recordProxy, floorLampProxy],
+    walkableMeshes: [floor, rug],
     cherryTargets: [
       { x: -1.45, z: -2.55 },
       { x: -0.3, z: -1.1 },
@@ -581,6 +702,12 @@ export function buildBedroomWorld(
         flyingTreats.forEach((tr) => {
           tr.visible = true;
         });
+      } else if (action === 'toggle_lamp') {
+        warmEveningBoost = !warmEveningBoost;
+        fLampShadeMat.emissiveIntensity = warmEveningBoost ? 0.82 : 0.12;
+        fLampHalo.visible = warmEveningBoost;
+        lampHalo.visible = warmEveningBoost;
+        moonlightMat.opacity = warmEveningBoost ? 0.075 : 0.14;
       }
     },
     update: (dt: number, elapsed: number) => {
@@ -663,8 +790,12 @@ export function buildBedroomWorld(
         }
       }
 
-      // Soft warm lamp flicker
-      lampLight.intensity = 3.55 + Math.sin(elapsed * 3.1) * 0.12;
+      // Soft warm lamp flicker & corner lamp + window fairy twinkle
+      lampLight.intensity = (warmEveningBoost ? 3.55 : 1.1) + Math.sin(elapsed * 3.1) * 0.12;
+      cornerLampLight.intensity = (warmEveningBoost ? 2.15 : 0.25) + Math.cos(elapsed * 2.4) * 0.08;
+      for (let i = 0; i < windowFairyOrbs.length; i++) {
+        windowFairyOrbs[i].scale.setScalar(0.85 + Math.sin(elapsed * 2.8 + i * 0.7) * 0.2);
+      }
     },
     dispose: () => {
       disposeGroupResources(group);

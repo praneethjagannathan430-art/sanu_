@@ -67,6 +67,8 @@ export function buildGardenWorld(
     new THREE.CircleGeometry(48, 48),
     new THREE.MeshStandardMaterial({
       map: textures.grassMeadow,
+      bumpMap: textures.stoneBump,
+      bumpScale: 0.022,
       color: 0xffffff,
       roughness: 0.92,
       metalness: 0.0,
@@ -79,6 +81,8 @@ export function buildGardenWorld(
   // Curved stepping stone walking path
   const stoneMat = new THREE.MeshStandardMaterial({
     map: textures.stonePath,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
     color: 0xffffff,
     roughness: 0.88,
   });
@@ -100,6 +104,8 @@ export function buildGardenWorld(
   benchGroup.rotation.y = 0.52;
   const benchWood = new THREE.MeshStandardMaterial({
     map: textures.woodFloor,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     color: 0xffffff,
     roughness: 0.68,
   });
@@ -168,6 +174,169 @@ export function buildGardenWorld(
     const t = createGardenTree(trunkMat, leafMats, 1.2 + (i % 3) * 0.25);
     t.position.set(tx, 0, tz);
     group.add(t);
+  }
+
+  // Wooden Garden Arch Trellis over northern stone path (-5.8) with pastel climbing blossoms
+  const archGroup = new THREE.Group();
+  archGroup.position.set(0.15, 0, -5.8);
+  const archPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.55, 10), benchWood);
+  archPostL.position.set(-1.15, 1.28, 0);
+  archPostL.castShadow = true;
+  const archPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.55, 10), benchWood);
+  archPostR.position.set(1.15, 1.28, 0);
+  archPostR.castShadow = true;
+  const archBow = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.08, 10, 22, Math.PI),
+    benchWood,
+  );
+  archBow.position.set(0, 2.45, 0);
+  archBow.castShadow = true;
+  archGroup.add(archPostL, archPostR, archBow);
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x568a4d, roughness: 0.8 });
+  const archBloomMat = new THREE.MeshStandardMaterial({ color: 0xf9b8cc, roughness: 0.6 });
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 10) * Math.PI;
+    const bx = Math.cos(a) * 1.18;
+    const by = 2.45 + Math.sin(a) * 1.18;
+    const vine = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), vineMat);
+    vine.position.set(bx, by, 0);
+    archGroup.add(vine);
+    if (i % 2 === 0) {
+      const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), archBloomMat);
+      fl.position.set(bx * 0.94, by + 0.06, 0.08);
+      archGroup.add(fl);
+    }
+  }
+  group.add(archGroup);
+  circles.push({ x: -1.0, z: -5.8, radius: 0.25 }, { x: 1.3, z: -5.8, radius: 0.25 });
+
+  // Rippling Lily Pond + Glowing Stone Lantern at (-3.7, 0.9)
+  const pondGroup = new THREE.Group();
+  pondGroup.position.set(-3.7, 0, 0.9);
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x5ca4b5,
+    emissive: 0x1c4552,
+    emissiveIntensity: 0.25,
+    roughness: 0.14,
+    metalness: 0.28,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const pondWater = new THREE.Mesh(new THREE.CircleGeometry(1.22, 28), waterMat);
+  pondWater.rotation.x = -Math.PI / 2;
+  pondWater.position.y = 0.03;
+  pondWater.receiveShadow = true;
+  pondGroup.add(pondWater);
+
+  // River pebbles ringing the pond
+  const pebbleMat = new THREE.MeshStandardMaterial({
+    color: 0x8e8b82,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
+    roughness: 0.86,
+  });
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.SphereGeometry(0.16 + (i % 3) * 0.03, 10, 8), pebbleMat);
+    stone.scale.set(1.2, 0.55, 1.0);
+    stone.position.set(Math.cos(a) * 1.24, 0.05, Math.sin(a) * 1.24);
+    stone.castShadow = true;
+    stone.receiveShadow = true;
+    pondGroup.add(stone);
+  }
+
+  // Lily pads & lotus blossoms
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x5f9952, roughness: 0.72 });
+  const lotusMat = new THREE.MeshStandardMaterial({ color: 0xfac8d8, roughness: 0.5 });
+  const lilyPads: THREE.Mesh[] = [];
+  const padCoords: [number, number, number][] = [
+    [-0.38, -0.32, 0.22],
+    [0.42, 0.24, 0.19],
+    [-0.15, 0.52, 0.17],
+    [0.28, -0.48, 0.21],
+  ];
+  for (let i = 0; i < padCoords.length; i++) {
+    const [px, pz, pr] = padCoords[i];
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, 0.02, 14, 1, false, 0, Math.PI * 1.85), padMat);
+    pad.position.set(px, 0.042, pz);
+    pad.rotation.y = i * 1.4;
+    pondGroup.add(pad);
+    lilyPads.push(pad);
+    if (i % 2 === 0) {
+      const lotus = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075, 0), lotusMat);
+      lotus.position.set(px, 0.085, pz);
+      pondGroup.add(lotus);
+    }
+  }
+
+  // Traditional Japanese-inspired Stone Garden Lantern with glowing core
+  const sLantern = new THREE.Group();
+  sLantern.position.set(-1.18, 0, -0.78);
+  const sBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.42, 6), pebbleMat);
+  sBase.position.y = 0.21;
+  sBase.castShadow = true;
+  const sCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.18, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0xffe4a8 }),
+  );
+  sCore.position.y = 0.51;
+  const sRoof = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.18, 6), pebbleMat);
+  sRoof.position.y = 0.68;
+  sRoof.castShadow = true;
+  const sHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: textures.glowOrb,
+      color: 0xffd58f,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  sHalo.position.y = 0.51;
+  sHalo.scale.set(0.95, 0.95, 1);
+  sLantern.add(sBase, sCore, sRoof, sHalo);
+  pondGroup.add(sLantern);
+
+  // Expanding concentric pond ripple rings
+  const rippleRings: THREE.Mesh[] = [];
+  const rippleMats: THREE.MeshBasicMaterial[] = [];
+  for (let i = 0; i < 3; i++) {
+    const rm = new THREE.MeshBasicMaterial({
+      color: 0xdff7ff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 28), rm);
+    rMesh.rotation.x = -Math.PI / 2;
+    rMesh.position.y = 0.046;
+    pondGroup.add(rMesh);
+    rippleRings.push(rMesh);
+    rippleMats.push(rm);
+  }
+  group.add(pondGroup);
+  circles.push({ x: -3.7, z: 0.9, radius: 1.35 });
+
+  // Soft warm golden sunlight shafts filtering down through trees
+  const sunbeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0c4,
+    transparent: true,
+    opacity: 0.032,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  for (const [bx, bz] of [
+    [-1.4, -0.8],
+    [1.8, 1.5],
+    [0.2, -3.6],
+  ]) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.6, 6.2, 12, 1, true), sunbeamMat);
+    beam.position.set(bx, 3.0, bz);
+    beam.rotation.z = -0.22;
+    beam.rotation.x = 0.14;
+    group.add(beam);
   }
 
   // Instanced wildflowers (180 blossoms with per-instance color variation)
@@ -360,7 +529,16 @@ export function buildGardenWorld(
   butterflyProxy.position.set(1.8, 0.9, 1.4);
   butterflyProxy.userData = { interactId: 'butterfly' };
 
-  group.add(benchProxy, flowerProxy, butterflyProxy);
+  const pondProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.3, 1.3, 0.7, 14),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  pondProxy.position.set(-3.7, 0.35, 0.9);
+  pondProxy.userData = { interactId: 'pond' };
+
+  group.add(benchProxy, flowerProxy, butterflyProxy, pondProxy);
+
+  let pondRippleTimer = -1;
 
   return {
     group,
@@ -397,13 +575,23 @@ export function buildGardenWorld(
         z: 1.4,
         radius: 2.2,
       },
+      {
+        id: 'pond',
+        label: 'Lily Pond',
+        actionHint: 'Send ripples across the pond',
+        x: -2.9,
+        y: 0.45,
+        z: 0.9,
+        radius: 2.25,
+      },
     ],
-    clickTargets: [benchProxy, flowerProxy, butterflyProxy],
+    clickTargets: [benchProxy, flowerProxy, butterflyProxy, pondProxy],
+    walkableMeshes: [meadow],
     cherryTargets: [
       { x: -1.0, z: -1.1 },
       { x: 1.5, z: 1.2 },
       { x: 0.3, z: 2.8 },
-      { x: -2.2, z: 2.0 },
+      { x: -2.1, z: 2.2 },
       { x: 2.5, z: -2.4 },
     ],
     onAction: (action: string, payload?: unknown) => {
@@ -420,6 +608,8 @@ export function buildGardenWorld(
         catchBurstOrigin.set(p.x, 1.0, p.z);
         catchBurstTimer = 0;
         catchBurstInst.visible = true;
+      } else if (action === 'ripple_pond') {
+        pondRippleTimer = 0;
       }
     },
     update: (dt: number, elapsed: number) => {
@@ -505,6 +695,30 @@ export function buildGardenWorld(
         if (catchBurstTimer >= 1.1) {
           catchBurstTimer = -1;
           catchBurstInst.visible = false;
+        }
+      }
+
+      // Gentle lily pad bob + expanding pond ripples
+      for (let i = 0; i < lilyPads.length; i++) {
+        lilyPads[i].position.y = 0.042 + Math.sin(elapsed * 1.9 + i * 1.3) * 0.006;
+        lilyPads[i].rotation.z = Math.sin(elapsed * 1.2 + i) * 0.03;
+      }
+      if (pondRippleTimer >= 0) {
+        pondRippleTimer += dt;
+        let active = false;
+        for (let i = 0; i < rippleRings.length; i++) {
+          const rt = pondRippleTimer - i * 0.28;
+          if (rt > 0 && rt < 1.8) {
+            active = true;
+            const prog = rt / 1.8;
+            rippleRings[i].scale.setScalar(1 + prog * 4.2);
+            rippleMats[i].opacity = (1 - prog) * 0.65;
+          } else {
+            rippleMats[i].opacity = 0;
+          }
+        }
+        if (!active && pondRippleTimer > 2.4) {
+          pondRippleTimer = -1;
         }
       }
     },

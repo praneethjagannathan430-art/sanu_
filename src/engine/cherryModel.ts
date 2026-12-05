@@ -488,6 +488,46 @@ export function updateCherryRig(
         6,
       );
     }
+  } else if (behavior === 'pouncing') {
+    // Playful yarn/toy pounce: springy crouch -> front-paw bat -> bouncy hop!
+    const bounce = Math.abs(Math.sin(elapsed * 11)) * 0.14;
+    const bat = Math.sin(elapsed * 16) * 0.55;
+    rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.2 + bounce, 14);
+    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, -0.18 + Math.sin(elapsed * 11) * 0.18, 12);
+    rig.headGroup.position.y = damp(rig.headGroup.position.y, 0.16, 10);
+    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, 0.22, 10);
+    rig.headGroup.rotation.z = damp(rig.headGroup.rotation.z, Math.sin(elapsed * 16) * 0.14, 12);
+
+    rig.legFL.rotation.x = -0.85 + bat;
+    rig.legFR.rotation.x = -0.85 - bat;
+    rig.legBL.rotation.x = 0.55;
+    rig.legBR.rotation.x = 0.55;
+
+    for (let i = 0; i < rig.tailSegments.length; i++) {
+      rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, -0.42, 10);
+      rig.tailSegments[i].rotation.z = Math.sin(elapsed * 14 + i * 0.7) * 0.42;
+    }
+  } else if (behavior === 'grooming') {
+    // Cozy sitting paw-lick grooming cycle
+    rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.21, 7);
+    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, -0.36, 7);
+    rig.headGroup.position.y = damp(rig.headGroup.position.y, 0.17, 8);
+    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, 0.42 + Math.sin(elapsed * 8.5) * 0.14, 12);
+    rig.headGroup.rotation.z = damp(rig.headGroup.rotation.z, -0.14, 8);
+
+    rig.legFL.rotation.x = damp(rig.legFL.rotation.x, 0.32, 7);
+    rig.legFR.rotation.x = damp(rig.legFR.rotation.x, -1.18 + Math.sin(elapsed * 8.5) * 0.12, 10);
+    rig.legBL.rotation.x = damp(rig.legBL.rotation.x, -0.75, 7);
+    rig.legBR.rotation.x = damp(rig.legBR.rotation.x, -0.75, 7);
+
+    for (let i = 0; i < rig.tailSegments.length; i++) {
+      rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, 0.35, 6);
+      rig.tailSegments[i].rotation.z = damp(
+        rig.tailSegments[i].rotation.z,
+        0.35 + Math.sin(elapsed * 1.8 + i * 0.5) * 0.12,
+        6,
+      );
+    }
   } else if (behavior === 'walking' || behavior === 'following' || behavior === 'chasing') {
     const isChase = behavior === 'chasing';
     const strideFreq = isChase ? 13 : 8.5;
@@ -499,9 +539,9 @@ export function updateCherryRig(
     rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, isChase ? -0.14 : -0.05, 8);
     rig.headGroup.rotation.z = damp(rig.headGroup.rotation.z, 0, 8);
 
-    rig.legFL.rotation.x = isChase ? swing : swing;
+    rig.legFL.rotation.x = swing;
     rig.legFR.rotation.x = isChase ? swing * 0.85 : -swing;
-    rig.legBL.rotation.x = isChase ? -swing : -swing;
+    rig.legBL.rotation.x = -swing;
     rig.legBR.rotation.x = isChase ? -swing * 0.85 : swing;
 
     for (let i = 0; i < rig.tailSegments.length; i++) {
@@ -545,6 +585,7 @@ export function updateCherryRig(
     behavior !== 'stretching' &&
     behavior !== 'walking' &&
     behavior !== 'chasing' &&
+    behavior !== 'grooming' &&
     lookTargetWorld
   ) {
     _lookTargetLocal.copy(lookTargetWorld);
@@ -556,12 +597,14 @@ export function updateCherryRig(
     rig.headGroup.rotation.y = damp(rig.headGroup.rotation.y, 0, 5);
   }
 
-  // Ear twitch micro-life
-  const earTwitch = Math.sin(elapsed * 3.1) > 0.96 ? 0.25 : 0;
-  rig.earLeft.rotation.z = 0.34 + earTwitch;
+  // Bilateral ear twitch micro-life
+  const earTwitchL = Math.sin(elapsed * 3.1) > 0.96 ? 0.25 : 0;
+  const earTwitchR = Math.cos(elapsed * 2.45) > 0.97 ? -0.22 : 0;
+  rig.earLeft.rotation.z = 0.34 + earTwitchL;
+  rig.earRight.rotation.z = -0.34 + earTwitchR;
 
   // Affection sparkles visibility
-  rig.purrHeartGroup.visible = behavior === 'petted';
+  rig.purrHeartGroup.visible = behavior === 'petted' || behavior === 'pouncing';
   if (rig.purrHeartGroup.visible) {
     rig.purrHeartGroup.rotation.y += dt * 2.4;
     rig.purrHeartGroup.position.y = 0.64 + Math.sin(elapsed * 4.5) * 0.06;

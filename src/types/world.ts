@@ -11,7 +11,9 @@ export type CherryBehavior =
   | 'walking'
   | 'following'
   | 'petted'
-  | 'chasing';
+  | 'chasing'
+  | 'pouncing'
+  | 'grooming';
 
 export type SaniaExpression = 'calm' | 'happy' | 'shocked' | 'impressed';
 
@@ -24,7 +26,10 @@ export type SaniaAction =
   | 'cheer'
   | 'blow_wish'
   | 'scoop'
-  | 'pour';
+  | 'pour'
+  | 'call'
+  | 'toss'
+  | 'dance';
 
 export type BirthdayCakeStage = 'unlit' | 'lit' | 'wished';
 

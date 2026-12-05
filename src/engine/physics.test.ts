@@ -10,6 +10,7 @@ import {
   getPrevWorldId,
   resolveAABBCollisions,
   resolveCircleCollisions,
+  resolveGroundTapTarget,
   resolvePlayerMovement,
 } from './physics';
 
@@ -42,6 +43,17 @@ test('resolvePlayerMovement combines obstacles and bounds cleanly', () => {
   assert.ok(pos.z >= 1.4 - 1e-6);
 });
 
+test('resolveGroundTapTarget pushes tapped coordinates outside obstacles and bounds', () => {
+  const bounds = { minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
+  const boxes = [{ minX: -1, maxX: 1, minZ: -1, maxZ: 1 }];
+  const circles = [{ x: 3, z: 0, radius: 0.5 }];
+  const safe = resolveGroundTapTarget({ x: 0, z: 0.8 }, bounds, 0.45, boxes, circles);
+  assert.ok(safe.z >= 1.45 - 1e-6);
+  const clamped = resolveGroundTapTarget({ x: 12, z: -12 }, bounds, 0.45, boxes, circles);
+  assert.equal(clamped.x, 4.55);
+  assert.equal(clamped.z, -4.55);
+});
+
 test('findNearestInteractable returns closest reachable object inside radius', () => {
   const items = [
     { id: 'window', label: 'Rainy Window', actionHint: 'Look outside', x: 0, y: 1.5, z: -3, radius: 2 },
@@ -64,7 +76,7 @@ test('computeMovementVector aligns forward input with camera yaw', () => {
   assert.ok(Math.abs(right.z) < 1e-6);
 });
 
-test('Cherry AI transitions smoothly from waking -> stretching -> idle and chases butterflies in garden', () => {
+test('Cherry AI transitions smoothly from waking -> stretching -> idle, pouncing -> sitting, and chases butterflies in garden', () => {
   const stretch = decideNextCherryBehavior({
     worldId: 'bedroom',
     currentBehavior: 'waking',
@@ -86,6 +98,17 @@ test('Cherry AI transitions smoothly from waking -> stretching -> idle and chase
     rngValue: 0.5,
   });
   assert.equal(idle.nextBehavior, 'idle');
+
+  const pounceEnd = decideNextCherryBehavior({
+    worldId: 'bedroom',
+    currentBehavior: 'pouncing',
+    cherryPos: { x: 0, z: 0 },
+    playerPos: { x: 1, z: 1 },
+    distToPlayer: 1.4,
+    timerRemaining: 0,
+    rngValue: 0.5,
+  });
+  assert.equal(pounceEnd.nextBehavior, 'sitting');
 
   const chase = decideNextCherryBehavior({
     worldId: 'garden',

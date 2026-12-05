@@ -22,6 +22,7 @@ import {
   computeMovementVector,
   decideNextCherryBehavior,
   findNearestInteractable,
+  resolveGroundTapTarget,
   resolvePlayerMovement,
   WORLD_META,
 } from './physics';
@@ -115,6 +116,24 @@ export class WorldEngine {
   private cherryMunchTimer = 0;
   private cherryCelebrateTimer = 0;
 
+  // Interactive 3D feedback rings, tossed red yarn ball toy & footstep puffs
+  private walkRing: THREE.Mesh;
+  private walkRingTimer = 0;
+  private interactRing: THREE.Mesh;
+  private yarnBallGroup: THREE.Group;
+  private yarnBallState: {
+    active: boolean;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    life: number;
+  } = { active: false, x: 0, y: 0.14, z: 0, vx: 0, vy: 0, vz: 0, life: 0 };
+  private footPuffMeshes: { mesh: THREE.Mesh; life: number; vx: number; vz: number }[] = [];
+  private footPuffSpawnAccum = 0;
+
   private isPointerDown = false;
   private pointerStart = { x: 0, y: 0 };
   private pointerLast = { x: 0, y: 0 };
@@ -178,7 +197,74 @@ export class WorldEngine {
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
     this.cherry = createCherryCat(this.textures.contactShadow);
     this.traveler = createTravelerAvatar(this.textures.contactShadow);
-    this.scene.add(this.cherry.root, this.traveler.root, this.collectibles.group);
+
+    // 3D Walk-To Ripple Ring
+    this.walkRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.22, 0.3, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffdf9e,
+        transparent: true,
+        opacity: 0.8,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.walkRing.rotation.x = -Math.PI / 2;
+    this.walkRing.position.y = 0.032;
+    this.walkRing.visible = false;
+
+    // 3D Active Interactable Target Ring
+    this.interactRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.56, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xf3c38d,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.interactRing.rotation.x = -Math.PI / 2;
+    this.interactRing.position.y = 0.035;
+    this.interactRing.visible = false;
+
+    // Interactive Red Yarn Ball Toy for Cherry
+    this.yarnBallGroup = new THREE.Group();
+    const yarnMat = new THREE.MeshStandardMaterial({ color: 0xe36b66, roughness: 0.78 });
+    const yarnCore = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), yarnMat);
+    const yarnWrap1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.128, 0.015, 6, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf6a69c, roughness: 0.75 }),
+    );
+    const yarnWrap2 = yarnWrap1.clone();
+    yarnWrap2.rotation.y = Math.PI / 2;
+    yarnWrap2.rotation.x = 0.45;
+    this.yarnBallGroup.add(yarnCore, yarnWrap1, yarnWrap2);
+    this.yarnBallGroup.visible = false;
+
+    // Pooled subtle footstep dust puffs
+    const puffGeo = new THREE.SphereGeometry(0.05, 6, 6);
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: 0xf5eadc,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(puffGeo, puffMat.clone());
+      m.visible = false;
+      this.scene.add(m);
+      this.footPuffMeshes.push({ mesh: m, life: 0, vx: 0, vz: 0 });
+    }
+
+    this.scene.add(
+      this.cherry.root,
+      this.traveler.root,
+      this.collectibles.group,
+      this.walkRing,
+      this.interactRing,
+      this.yarnBallGroup,
+    );
 
     store.setLoadingProgress(80);
     this.loadWorldSync('bedroom');
@@ -330,6 +416,10 @@ export class WorldEngine {
 
     if (e.code === 'KeyE') {
       this.triggerPrimaryInteraction();
+    } else if (e.code === 'KeyC') {
+      this.callCherry();
+    } else if (e.code === 'KeyT') {
+      this.tossYarnBall();
     } else if (e.code === 'KeyF') {
       this.inspectSaniaReaction('shocked');
     } else if (e.code === 'KeyH') {
@@ -410,6 +500,38 @@ export class WorldEngine {
       const interactId = hits[0].object.userData?.interactId as string | undefined;
       if (interactId) {
         this.executeInteraction(interactId);
+        return;
+      }
+    }
+
+    // Tap anywhere on walkable ground to walk smoothly there with a golden ring cue
+    const walkable = this.currentBuiltWorld.walkableMeshes;
+    if (walkable && walkable.length > 0) {
+      const groundHits = this.raycaster.intersectObjects(walkable, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const resolved = resolveGroundTapTarget(
+          { x: pt.x, z: pt.z },
+          this.currentBuiltWorld.bounds,
+          0.4,
+          this.currentBuiltWorld.boxes,
+          this.currentBuiltWorld.circles,
+        );
+        const store = useWorldStore.getState();
+        if (store.sittingOnBench) store.setSittingOnBench(false);
+        if (store.windowFocused) {
+          store.setWindowFocused(false);
+          this.audio.setWorld(this.currentWorldId, false);
+        }
+        this.pendingInteraction = {
+          interactId: '__walk__',
+          targetX: resolved.x,
+          targetZ: resolved.z,
+          stopRadius: 0.22,
+        };
+        this.walkRing.position.set(resolved.x, 0.032, resolved.z);
+        this.walkRing.visible = true;
+        this.walkRingTimer = 0.85;
       }
     }
   }
@@ -423,6 +545,7 @@ export class WorldEngine {
 
     if (instant) {
       this.introBlend = 1;
+      this.updateCamera(1.0);
     } else {
       const anim = { t: this.introBlend };
       gsap.to(anim, {
@@ -526,8 +649,8 @@ export class WorldEngine {
     this.playerPos = { x: meta.spawn.x, z: meta.spawn.z };
     this.playerYaw = meta.spawn.yaw;
     this.cameraYaw = worldId === 'bedroom' ? 0.25 : 0;
-    this.cameraPitch = worldId === 'garden' || worldId === 'birthday' ? 0.19 : 0.14;
-    this.cameraDist = worldId === 'garden' || worldId === 'birthday' ? 4.5 : 3.45;
+    this.cameraPitch = worldId === 'garden' || worldId === 'birthday' ? 0.19 : 0.16;
+    this.cameraDist = worldId === 'garden' || worldId === 'birthday' ? 4.5 : 3.55;
 
     if (this.wishTimeoutId !== null) {
       clearTimeout(this.wishTimeoutId);
@@ -551,6 +674,15 @@ export class WorldEngine {
     this.cherryArriveCallback = null;
     this.cherryMunchTimer = 0;
     this.cherryCelebrateTimer = 0;
+    this.walkRing.visible = false;
+    this.walkRingTimer = 0;
+    this.interactRing.visible = false;
+    this.yarnBallState.active = false;
+    this.yarnBallGroup.visible = false;
+    this.footPuffMeshes.forEach((p) => {
+      p.life = 0;
+      p.mesh.visible = false;
+    });
 
     this.cherryPos = { x: meta.cherrySpawn.x, y: 0, z: meta.cherrySpawn.z };
     this.cherryTarget = { x: meta.cherrySpawn.x, z: meta.cherrySpawn.z };
@@ -569,7 +701,7 @@ export class WorldEngine {
     this.expressionTimer = 0;
     this.reactionCameraTimer = 0;
 
-    this.collectibles.rebuildForWorld(worldId, new Set(store.collectedIds));
+    this.collectibles.rebuildForWorld(worldId, new Set(store.collectedIds), this.textures.glowOrb);
 
     if (worldId === 'birthday') {
       store.setBirthdayCakeStage('unlit');
@@ -631,6 +763,95 @@ export class WorldEngine {
       id: 'sania_amazed',
       title: 'Pure Wonder',
       body: 'Sania gasps with her hands on her cheeks and cheers happily with Cherry right beside her.',
+    });
+  }
+
+  public callCherry(): void {
+    if (!this.currentBuiltWorld) return;
+    const store = useWorldStore.getState();
+    if (store.mode !== 'playing') return;
+
+    this.audio.unlock();
+    this.audio.playMeow();
+    this.faceTarget(this.cherryPos.x, this.cherryPos.z);
+    this.playSaniaAction('call', 0.95);
+    this.triggerSaniaReaction('happy', 2.8, false);
+
+    this.cherryRestingOnBed = false;
+    this.cherryJump = null;
+    this.cherryPos.y = 0;
+    this.cherryBehavior = 'following';
+    this.cherryTimer = 5.5;
+    store.setCherryBehavior('following');
+    this.cherryArriveCallback = () => {
+      this.cherryBehavior = 'petted';
+      this.cherryTimer = 3.0;
+      useWorldStore.getState().setCherryBehavior('petted');
+      useWorldStore.getState().addScorePoints(10);
+      this.audio.playPurr();
+    };
+    this.presentNote({
+      id: 'call_cherry',
+      title: 'Here, Cherry!',
+      body: 'Sania waves warmly and Cherry trots straight over to curl up beside her.',
+    });
+  }
+
+  public tossYarnBall(): void {
+    if (!this.currentBuiltWorld) return;
+    const store = useWorldStore.getState();
+    if (store.mode !== 'playing') return;
+
+    this.audio.unlock();
+    this.audio.playSoftChime();
+    this.playSaniaAction('toss', 0.65, () => {
+      this.playSaniaAction('dance', 1.6);
+    });
+    this.triggerSaniaReaction('happy', 3.0, false);
+
+    // Toss red yarn ball cleanly onto open floor 2.3m in front of Sania
+    const fx = Math.sin(this.playerYaw);
+    const fz = Math.cos(this.playerYaw);
+    const land = resolveGroundTapTarget(
+      { x: this.playerPos.x + fx * 2.35, z: this.playerPos.z + fz * 2.35 },
+      this.currentBuiltWorld.bounds,
+      0.24,
+      this.currentBuiltWorld.boxes,
+      this.currentBuiltWorld.circles,
+    );
+    const startX = this.playerPos.x + fx * 0.35;
+    const startZ = this.playerPos.z + fz * 0.35;
+    this.yarnBallState = {
+      active: true,
+      x: startX,
+      y: 0.72,
+      z: startZ,
+      vx: (land.x - startX) / 0.85,
+      vy: 2.6,
+      vz: (land.z - startZ) / 0.85,
+      life: 9.0,
+    };
+    this.yarnBallGroup.position.set(startX, 0.72, startZ);
+    this.yarnBallGroup.visible = true;
+
+    this.cherryRestingOnBed = false;
+    this.cherryJump = null;
+    this.cherryPos.y = 0;
+    this.cherryBehavior = 'chasing';
+    this.cherryTarget = { x: land.x, z: land.z };
+    this.cherryTimer = 5.0;
+    store.setCherryBehavior('chasing');
+    this.cherryArriveCallback = () => {
+      this.cherryBehavior = 'pouncing';
+      this.cherryTimer = 3.2;
+      useWorldStore.getState().setCherryBehavior('pouncing');
+      useWorldStore.getState().addScorePoints(20);
+      this.audio.playMeow();
+    };
+    this.presentNote({
+      id: 'yarn_play',
+      title: 'Yarn Ball Play!',
+      body: 'Sania tosses a bright red yarn ball and Cherry sprints over to pounce and bat at it!',
     });
   }
 
@@ -728,6 +949,11 @@ export class WorldEngine {
           return;
         }
       }
+    }
+
+    if (interactId === '__walk__') {
+      this.walkRing.visible = false;
+      return;
     }
 
     if (interactId === 'cherry') {
@@ -1033,6 +1259,55 @@ export class WorldEngine {
       return;
     }
 
+    if (interactId === 'lamp') {
+      this.faceTarget(3.85, -3.25);
+      this.currentBuiltWorld?.onAction?.('toggle_lamp');
+      this.audio.playSoftChime();
+      this.playSaniaAction('scoop', 0.6);
+      store.addScorePoints(10);
+      this.presentNote({
+        id: 'lamp_glow',
+        title: 'Warm Evening Glow',
+        body: 'The standing corner lamp shifts between cozy golden lamplight and dreamy rainy moonlight.',
+      });
+      return;
+    }
+
+    if (interactId === 'pond') {
+      this.faceTarget(-3.7, 0.9);
+      this.currentBuiltWorld?.onAction?.('ripple_pond');
+      this.audio.playCollectChime();
+      store.addScorePoints(20);
+      this.triggerSaniaReaction('impressed', 2.6, false);
+      this.playSaniaAction('scoop', 0.65, () => {
+        this.playSaniaAction('gasp', 1.4);
+      });
+      this.presentNote({
+        id: 'pond_ripple',
+        title: 'Lily Pond Ripples',
+        body: 'Gentle ripples spread across the lily pads as the warm stone lantern reflects on the water.',
+      });
+      return;
+    }
+
+    if (interactId === 'gift_stack') {
+      this.faceTarget(-2.15, -1.55);
+      this.currentBuiltWorld?.onAction?.('shake_gifts');
+      this.audio.playSurpriseSparkle();
+      store.addScorePoints(25);
+      this.cherryCelebrateTimer = Math.max(this.cherryCelebrateTimer, 1.1);
+      this.triggerSaniaReaction('shocked', 3.0, true);
+      this.playSaniaAction('gasp', 1.2, () => {
+        this.playSaniaAction('dance', 1.6);
+      });
+      this.presentNote({
+        id: 'gift_shake',
+        title: 'Birthday Presents!',
+        body: 'Ribbons rustle and chime — Cherry hops beside the birthday presents with curious green eyes!',
+      });
+      return;
+    }
+
     if (interactId === 'fireworks_stand') {
       this.launchFireworks();
       return;
@@ -1195,7 +1470,8 @@ export class WorldEngine {
     if (store.mode !== 'paused') {
       this.elapsed += dt;
       this.currentBuiltWorld?.update(dt, this.elapsed);
-      this.collectibles.update(dt, this.elapsed);
+      this.collectibles.update(dt, this.elapsed, this.playerPos);
+      this.updateInteractiveProps(dt);
 
       if (this.expressionTimer > 0) {
         this.expressionTimer -= dt;
@@ -1308,6 +1584,19 @@ export class WorldEngine {
         if (pendingId) this.executeInteraction(pendingId, true);
       } else {
         this.playerPos = nextPos;
+      }
+      this.footPuffSpawnAccum += dt;
+      if (this.footPuffSpawnAccum >= 0.22) {
+        this.footPuffSpawnAccum = 0;
+        const slot = this.footPuffMeshes.find((p) => p.life <= 0);
+        if (slot) {
+          slot.life = 0.5;
+          slot.vx = (Math.random() - 0.5) * 0.22;
+          slot.vz = (Math.random() - 0.5) * 0.22;
+          slot.mesh.position.set(this.playerPos.x, 0.04, this.playerPos.z);
+          slot.mesh.scale.setScalar(0.8);
+          slot.mesh.visible = true;
+        }
       }
       if (this.currentWorldId === 'garden') {
         this.currentBuiltWorld.onAction?.('bloom_near', this.playerPos);
@@ -1549,17 +1838,21 @@ export class WorldEngine {
           z: this.playerPos.z - Math.cos(this.playerYaw) * 0.95 + 0.4,
         };
       } else if (this.cherryBehavior === 'chasing') {
-        this.cherryTarget = {
-          x: 1.8 + Math.sin(this.elapsed * 1.15) * 1.2,
-          z: 1.4 + Math.cos(this.elapsed * 0.9) * 1.1,
-        };
+        if (this.yarnBallState.active) {
+          this.cherryTarget = { x: this.yarnBallState.x, z: this.yarnBallState.z };
+        } else {
+          this.cherryTarget = {
+            x: 1.8 + Math.sin(this.elapsed * 1.15) * 1.2,
+            z: 1.4 + Math.cos(this.elapsed * 0.9) * 1.1,
+          };
+        }
       }
 
       const dx = this.cherryTarget.x - this.cherryPos.x;
       const dz = this.cherryTarget.z - this.cherryPos.z;
       const dist = Math.hypot(dx, dz);
 
-      if (dist > 0.22) {
+      if (dist > 0.26) {
         moveSpeed = this.cherryBehavior === 'chasing' ? 2.15 : 1.45;
         const step = Math.min(dist, moveSpeed * dt);
         const nx = (dx / dist) * step;
@@ -1580,14 +1873,19 @@ export class WorldEngine {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.cherryYaw += diff * Math.min(1, dt * 8);
-      } else if (this.cherryBehavior === 'walking' || this.cherryBehavior === 'following') {
-        this.cherryBehavior = 'sitting';
-        this.cherryTimer = 3.5;
-        useWorldStore.getState().setCherryBehavior('sitting');
+      } else if (
+        this.cherryBehavior === 'walking' ||
+        this.cherryBehavior === 'following' ||
+        (this.cherryBehavior === 'chasing' && this.yarnBallState.active)
+      ) {
         if (this.cherryArriveCallback) {
           const cb = this.cherryArriveCallback;
           this.cherryArriveCallback = null;
           cb();
+        } else {
+          this.cherryBehavior = 'sitting';
+          this.cherryTimer = 3.5;
+          useWorldStore.getState().setCherryBehavior('sitting');
         }
       }
     }
@@ -1680,14 +1978,15 @@ export class WorldEngine {
     }
 
     const dampRate = this.reactionCameraTimer > 0 ? 15.0 : 6.5;
-    const dampFactor = 1 - Math.exp(-dampRate * dt);
+    const dampFactor = dt >= 0.99 ? 1 : 1 - Math.exp(-dampRate * dt);
     this.camera.position.lerp(_camGoal, dampFactor);
     _camTargetPos.copy(_lookGoal);
     this.camera.lookAt(_camTargetPos);
   }
 
   private computeGameplayCamera(outPos: THREE.Vector3, outLook: THREE.Vector3): void {
-    outLook.set(this.playerPos.x, 1.32, this.playerPos.z);
+    const isIndoor = this.currentWorldId === 'bedroom' || this.currentWorldId === 'cottage';
+    outLook.set(this.playerPos.x, isIndoor ? 1.08 : 1.24, this.playerPos.z);
 
     const horizDist = Math.cos(this.cameraPitch) * this.cameraDist;
     const vertDist = Math.sin(this.cameraPitch) * this.cameraDist;
@@ -1699,13 +1998,105 @@ export class WorldEngine {
 
     outPos.copy(outLook).add(_rayDir);
 
-    // Clamp indoor camera inside room walls so it never clips outside
-    if (this.currentWorldId === 'bedroom' || this.currentWorldId === 'cottage') {
+    // Clamp indoor camera inside room walls and scale height proportionally so it never looks straight down
+    if (isIndoor) {
       outPos.x = THREE.MathUtils.clamp(outPos.x, -4.15, 4.15);
-      outPos.z = THREE.MathUtils.clamp(outPos.z, -3.45, 3.65);
-      outPos.y = THREE.MathUtils.clamp(outPos.y, 0.85, 3.4);
+      outPos.z = THREE.MathUtils.clamp(outPos.z, -3.45, 3.75);
+      const actualHoriz = Math.hypot(outPos.x - outLook.x, outPos.z - outLook.z);
+      outPos.y = THREE.MathUtils.clamp(
+        outLook.y + Math.tan(this.cameraPitch) * actualHoriz + 0.18,
+        1.15,
+        3.35,
+      );
     } else {
       outPos.y = Math.max(0.85, outPos.y);
+    }
+  }
+
+  private updateInteractiveProps(dt: number): void {
+    const store = useWorldStore.getState();
+
+    // 3D Walk Waypoint Ripple Ring
+    if (this.walkRing.visible) {
+      if (this.pendingInteraction?.interactId !== '__walk__') {
+        this.walkRingTimer -= dt * 2.2;
+      }
+      if (this.walkRingTimer <= 0 && this.pendingInteraction?.interactId !== '__walk__') {
+        this.walkRing.visible = false;
+      } else {
+        const s = 0.85 + Math.sin(this.elapsed * 8) * 0.14;
+        this.walkRing.scale.setScalar(s);
+        this.walkRing.rotation.z = this.elapsed * 1.8;
+      }
+    }
+
+    // 3D Active Interactable Halo Ring
+    const nearby = store.nearbyInteractable;
+    if (store.mode === 'playing' && nearby && !store.windowFocused && !store.sittingOnBench) {
+      this.interactRing.visible = true;
+      this.interactRing.position.set(nearby.x, 0.036, nearby.z);
+      const pulse = 0.92 + Math.sin(this.elapsed * 4.5) * 0.1;
+      this.interactRing.scale.setScalar(pulse);
+    } else {
+      this.interactRing.visible = false;
+    }
+
+    // Footstep Dust Puffs
+    for (let i = 0; i < this.footPuffMeshes.length; i++) {
+      const p = this.footPuffMeshes[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.mesh.visible = false;
+        continue;
+      }
+      const prog = 1 - p.life / 0.5;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.position.y = 0.04 + prog * 0.18;
+      p.mesh.scale.setScalar(0.8 + prog * 1.1);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.36;
+    }
+
+    // Interactive Red Yarn Ball Physics
+    if (this.yarnBallState.active) {
+      const y = this.yarnBallState;
+      y.life -= dt;
+      y.vy -= 9.5 * dt;
+      y.x += y.vx * dt;
+      y.y += y.vy * dt;
+      y.z += y.vz * dt;
+      if (y.y <= 0.13) {
+        y.y = 0.13;
+        y.vy = Math.abs(y.vy) > 0.45 ? -y.vy * 0.48 : 0;
+        y.vx *= 0.86;
+        y.vz *= 0.86;
+      }
+      if (this.currentBuiltWorld) {
+        const clamped = resolveGroundTapTarget(
+          { x: y.x, z: y.z },
+          this.currentBuiltWorld.bounds,
+          0.16,
+          this.currentBuiltWorld.boxes,
+          this.currentBuiltWorld.circles,
+        );
+        y.x = clamped.x;
+        y.z = clamped.z;
+      }
+      if (this.cherryBehavior === 'pouncing') {
+        // Cherry playfully bats the yarn slightly
+        y.vx += Math.sin(this.elapsed * 9) * 0.35 * dt;
+        y.vz += Math.cos(this.elapsed * 9) * 0.35 * dt;
+      }
+      this.yarnBallGroup.position.set(y.x, y.y, y.z);
+      this.yarnBallGroup.rotation.x += y.vz * dt * 6;
+      this.yarnBallGroup.rotation.z -= y.vx * dt * 6;
+      const fadeScale = y.life < 0.8 ? Math.max(0, y.life / 0.8) : 1;
+      this.yarnBallGroup.scale.setScalar(fadeScale);
+      if (y.life <= 0) {
+        y.active = false;
+        this.yarnBallGroup.visible = false;
+      }
     }
   }
 
@@ -1724,6 +2115,19 @@ export class WorldEngine {
     if (this.currentBuiltWorld) {
       this.currentBuiltWorld.dispose();
     }
+    this.walkRing.geometry.dispose();
+    (this.walkRing.material as THREE.Material).dispose();
+    this.interactRing.geometry.dispose();
+    (this.interactRing.material as THREE.Material).dispose();
+    this.yarnBallGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) (m.material as THREE.Material).dispose();
+    });
+    this.footPuffMeshes.forEach((p) => {
+      p.mesh.geometry.dispose();
+      (p.mesh.material as THREE.Material).dispose();
+    });
     this.textures.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
