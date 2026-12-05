@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isCreator() {
+      return request.auth != null
+        && request.auth.token.email == 'praneethjagannathan430@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidBirthdayWish(data) {
+      return data.keys().hasAll(['wishText', 'worldId', 'collectedCount', 'createdAt'])
+        && data.keys().hasOnly(['wishText', 'worldId', 'collectedCount', 'createdAt'])
+        && data.wishText is string
+        && data.wishText.size() >= 1
+        && data.wishText.size() <= 500
+        && data.worldId is string
+        && data.worldId == 'birthday'
+        && data.collectedCount is int
+        && data.collectedCount >= 0
+        && data.collectedCount <= 14
+        && data.createdAt == request.time;
+    }
+
+    // Secret wishes from Sania: anyone playing her birthday link can submit a wish once without login friction;
+    // only the verified creator email can read, list, or delete wishes.
+    match /wishes/{wishId} {
+      allow create: if isValidId(wishId) && isValidBirthdayWish(incoming());
+      allow get, list: if isCreator();
+      allow update: if false;
+      allow delete: if isValidId(wishId) && isCreator();
+    }
+  }
+}

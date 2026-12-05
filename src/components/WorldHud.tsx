@@ -1,13 +1,21 @@
-import { ChevronDown, ChevronUp, Pause, RotateCcw, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { useRef } from 'react';
+import { ChevronDown, ChevronUp, Eye, Gift, Pause, RotateCcw, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { getTotalCollectionProgress, getWorldCollectionProgress } from '../engine/gameplay';
 import { BIRTHDAY_MESSAGE, WORLD_META, WORLD_ORDER } from '../engine/physics';
 import { useWorldStore } from '../state/useWorldStore';
 import type { WorldId } from '../types/world';
+import { GiftModal } from './GiftModal';
 import { MobileJoystick } from './MobileJoystick';
+import { WishModal } from './WishModal';
 
 interface WorldHudProps {
   onSelectWorld: (world: WorldId) => void;
   onInteract: () => void;
   onMakeWish: () => void;
+  onSubmitWish: (wishText: string) => void;
+  onCelebrateGift: () => void;
+  onLaunchFireworks: () => void;
+  onInspectFace: () => void;
   onToggleMute: () => void;
   onVolumeChange: (v: number) => void;
   onRestart: () => void;
@@ -18,17 +26,30 @@ export function WorldHud({
   onSelectWorld,
   onInteract,
   onMakeWish,
+  onSubmitWish,
+  onCelebrateGift,
+  onLaunchFireworks,
+  onInspectFace,
   onToggleMute,
   onVolumeChange,
   onRestart,
   onJoystickMove,
 }: WorldHudProps) {
+  const secretTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+
   const mode = useWorldStore((s) => s.mode);
   const currentWorld = useWorldStore((s) => s.currentWorld);
   const nearby = useWorldStore((s) => s.nearbyInteractable);
   const activeNote = useWorldStore((s) => s.activeNote);
   const birthdayCakeStage = useWorldStore((s) => s.birthdayCakeStage);
   const birthdayLetterOpen = useWorldStore((s) => s.birthdayLetterOpen);
+  const wishModalOpen = useWorldStore((s) => s.wishModalOpen);
+  const giftModalOpen = useWorldStore((s) => s.giftModalOpen);
+  const giftUnlocked = useWorldStore((s) => s.giftUnlocked);
+  const giftUnwrapped = useWorldStore((s) => s.giftUnwrapped);
+  const creatorWishesOpen = useWorldStore((s) => s.creatorWishesOpen);
+  const collectedIds = useWorldStore((s) => s.collectedIds);
+  const scorePoints = useWorldStore((s) => s.scorePoints);
   const muted = useWorldStore((s) => s.muted);
   const volume = useWorldStore((s) => s.volume);
   const hudCollapsed = useWorldStore((s) => s.hudCollapsed);
@@ -39,25 +60,85 @@ export function WorldHud({
   const showNote = useWorldStore((s) => s.showNote);
   const toggleHudCollapsed = useWorldStore((s) => s.toggleHudCollapsed);
   const setBirthdayLetterOpen = useWorldStore((s) => s.setBirthdayLetterOpen);
+  const setWishModalOpen = useWorldStore((s) => s.setWishModalOpen);
+  const setGiftModalOpen = useWorldStore((s) => s.setGiftModalOpen);
+  const setGiftUnwrapped = useWorldStore((s) => s.setGiftUnwrapped);
+  const setCreatorWishesOpen = useWorldStore((s) => s.setCreatorWishesOpen);
 
   if (mode === 'title') return null;
 
   const meta = WORLD_META[currentWorld];
+  const worldProg = getWorldCollectionProgress(currentWorld, collectedIds);
+  const totalProg = getTotalCollectionProgress(collectedIds);
+  const anyOverlayOpen =
+    birthdayLetterOpen || wishModalOpen || giftModalOpen || creatorWishesOpen;
+
+  const handleSecretDateTap = () => {
+    const now = Date.now();
+    if (now - secretTapRef.current.lastAt > 3000) {
+      secretTapRef.current.count = 1;
+    } else {
+      secretTapRef.current.count += 1;
+    }
+    secretTapRef.current.lastAt = now;
+    if (secretTapRef.current.count >= 5) {
+      secretTapRef.current.count = 0;
+      setCreatorWishesOpen(true);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
-      {/* Top Row: Quiet World Header + Compact Utility Buttons */}
+      {/* Top Row: Quiet World Header + Game Progress + Compact Utility Buttons */}
       <div className="flex items-start justify-between gap-4">
-        <div className="pointer-events-none px-3.5 py-2 rounded-xl bg-[#1a1820]/75 border border-[#f2e2cf]/15 shadow-md">
+        <div className="pointer-events-none px-3.5 py-2 rounded-xl bg-[#1a1820]/78 border border-[#f2e2cf]/15 shadow-md">
           <p className="font-display text-base sm:text-lg text-[#fff6eb] leading-tight">
             0{meta.order}. {meta.title}
           </p>
           <p className="text-xs text-[#e8ddd0]/85 mt-0.5">
             {meta.subtitle}
           </p>
+          <p
+            data-testid="world-progress"
+            className="text-[11px] text-[#f3c38d] mt-1 font-medium tabular-nums tracking-wide"
+          >
+            {worldProg.collected}/{worldProg.total} {meta.objectiveLabel} &middot; {totalProg.collected}/{totalProg.total} Total &middot; {scorePoints} pts
+          </p>
         </div>
 
         <div className="flex items-center gap-2 pointer-events-auto">
+          {giftUnlocked && (
+            <button
+              type="button"
+              data-testid="open-gift-btn"
+              aria-label="Open 14/14 gift"
+              title="Open 14/14 Treasure Gift"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setGiftModalOpen(true);
+              }}
+              className="h-10 px-3 rounded-lg bg-[#2a221d]/90 border border-[#f3c38d]/45 text-[#f3c38d] text-xs font-medium flex items-center gap-1.5 hover:bg-[#382d25] transition-colors cursor-pointer"
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Gift</span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="see-sania-btn"
+            aria-label="See Sania's reaction"
+            title="See Sania's amazed reaction (F)"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onInspectFace();
+            }}
+            className="h-10 px-3 rounded-lg bg-[#1c1a22]/85 border border-[#f3e5d5]/15 text-[#f6efe6] text-xs font-medium flex items-center gap-1.5 hover:bg-[#2a2632] transition-colors cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#f3c38d]" />
+            <span className="hidden sm:inline">See Sania</span>
+          </button>
           <button
             type="button"
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
@@ -90,7 +171,7 @@ export function WorldHud({
 
       {/* Upper Story Note Toast (keeps center 3D scene unobstructed) */}
       <div className="flex flex-col items-center gap-3 mt-2 mb-auto pointer-events-none">
-        {activeNote && !birthdayLetterOpen && (
+        {activeNote && !anyOverlayOpen && (
           <div
             role="status"
             className="pointer-events-auto max-w-md mx-4 px-5 py-3 rounded-xl bg-[#1b1921]/88 border border-[#f2dfc8]/20 text-center shadow-xl"
@@ -117,23 +198,7 @@ export function WorldHud({
 
       {/* Bottom Area: Prompts, Mobile Joystick & Collapsible Bottom Dock */}
       <div className="flex flex-col items-center gap-3 w-full">
-        {/* Birthday Cake "Make a wish" action */}
-        {currentWorld === 'birthday' && birthdayCakeStage === 'lit' && !birthdayLetterOpen && (
-          <button
-            type="button"
-            data-testid="make-a-wish-btn"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onMakeWish();
-            }}
-            className="pointer-events-auto flex items-center gap-2 px-6 py-3 rounded-xl bg-[#f3c38d] text-[#221a14] font-medium text-sm shadow-lg hover:bg-[#f7cfa1] transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Make a wish</span>
-          </button>
-        )}
-
-        {/* Proximity Interaction Prompt or Exit Focus Prompt */}
+        {/* Birthday Actions & Proximity Interaction Prompt */}
         {(windowFocused || sittingOnBench) ? (
           <button
             type="button"
@@ -145,22 +210,52 @@ export function WorldHud({
           >
             {windowFocused ? 'Step back from window (Esc / E)' : 'Stand up (Esc / E)'}
           </button>
-        ) : (
-          nearby && !(currentWorld === 'birthday' && birthdayCakeStage === 'lit') && (
-            <button
-              type="button"
-              data-testid="interact-prompt"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onInteract();
-              }}
-              className="pointer-events-auto px-4 py-2 rounded-lg bg-[#1d1b23]/88 border border-[#f3c38d]/45 text-xs sm:text-sm text-[#fff4e6] hover:bg-[#2a2632] transition-colors cursor-pointer shadow-md"
-            >
-              <span className="text-[#f3c38d] font-semibold mr-2">[E]</span>
-              <span>{nearby.actionHint}</span>
-            </button>
-          )
-        )}
+        ) : !anyOverlayOpen ? (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {currentWorld === 'birthday' && birthdayCakeStage === 'lit' && (
+              <button
+                type="button"
+                data-testid="make-a-wish-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onMakeWish();
+                }}
+                className="pointer-events-auto flex items-center gap-2 px-5 py-2 rounded-lg bg-[#f3c38d] text-[#221a14] font-medium text-xs sm:text-sm shadow-lg hover:bg-[#f7cfa1] transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Make a wish</span>
+              </button>
+            )}
+            {nearby && !(currentWorld === 'birthday' && birthdayCakeStage === 'lit') && (
+              <button
+                type="button"
+                data-testid="interact-prompt"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onInteract();
+                }}
+                className="pointer-events-auto px-4 py-2 rounded-lg bg-[#1d1b23]/88 border border-[#f3c38d]/45 text-xs sm:text-sm text-[#fff4e6] hover:bg-[#2a2632] transition-colors cursor-pointer shadow-md"
+              >
+                <span className="text-[#f3c38d] font-semibold mr-2">[E]</span>
+                <span>{nearby.actionHint}</span>
+              </button>
+            )}
+            {currentWorld === 'birthday' && (
+              <button
+                type="button"
+                data-testid="launch-fireworks-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onLaunchFireworks();
+                }}
+                className="pointer-events-auto flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#221d28]/90 border border-[#f3c38d]/45 text-[#fff4e6] font-medium text-xs sm:text-sm shadow-md hover:bg-[#2f2837] transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#f3c38d]" />
+                <span>Launch Fireworks</span>
+              </button>
+            )}
+          </div>
+        ) : null}
 
         {/* Mobile Virtual Joystick (visible on touch/small screens) */}
         <div className="w-full flex items-end justify-between sm:hidden">
@@ -307,7 +402,10 @@ export function WorldHud({
         >
           <div className="w-full max-w-xl rounded-2xl bg-[#221d24] border border-[#f3c38d]/35 p-6 sm:p-10 shadow-2xl my-auto">
             <div className="flex items-center justify-between gap-4 mb-5">
-              <span className="text-xs tracking-wide text-[#f3c38d]">
+              <span
+                onClick={handleSecretDateTap}
+                className="text-xs tracking-wide text-[#f3c38d] select-none"
+              >
                 January 16, 2027
               </span>
               <button
@@ -343,6 +441,28 @@ export function WorldHud({
           </div>
         </div>
       )}
+
+      {/* Interactive Typed Birthday Wish Prompt */}
+      <WishModal
+        open={wishModalOpen}
+        onClose={() => setWishModalOpen(false)}
+        onSubmitWish={onSubmitWish}
+      />
+
+      {/* 14/14 Master Treasures Gift Box */}
+      <GiftModal
+        open={giftModalOpen}
+        unwrapped={giftUnwrapped}
+        onUnwrap={() => {
+          setGiftUnwrapped(true);
+          onCelebrateGift();
+        }}
+        onCelebrate={() => {
+          setGiftModalOpen(false);
+          onCelebrateGift();
+        }}
+        onClose={() => setGiftModalOpen(false)}
+      />
     </div>
   );
 }

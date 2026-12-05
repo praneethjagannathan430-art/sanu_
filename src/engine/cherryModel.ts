@@ -19,6 +19,9 @@ export interface CherryRig {
   hitProxy: THREE.Mesh;
   shadowDisc: THREE.Mesh;
   purrHeartGroup: THREE.Group;
+  partyHatGroup: THREE.Group;
+  goldenCrownGroup: THREE.Group;
+  goldenCollarGroup: THREE.Group;
 }
 
 const _lookTargetLocal = new THREE.Vector3();
@@ -169,6 +172,74 @@ export function createCherryCat(contactShadowTex: THREE.Texture): CherryRig {
   earRight.add(earRightInner);
   headGroup.add(earLeft, earRight);
 
+  // Cute Pastel Birthday Party Hat (unlocked as a playable reward / in Birthday Garden)
+  const partyHatGroup = new THREE.Group();
+  partyHatGroup.position.set(0, 0.145, 0.01);
+  partyHatGroup.rotation.z = -0.1;
+  partyHatGroup.visible = false;
+  const hatCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.068, 0.16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf4a688, roughness: 0.5 }),
+  );
+  hatCone.position.y = 0.08;
+  hatCone.castShadow = true;
+  const hatBrim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.066, 0.012, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xffe4a3, roughness: 0.4 }),
+  );
+  hatBrim.rotation.x = Math.PI / 2;
+  const hatPom = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfff3d6, roughness: 0.7 }),
+  );
+  hatPom.position.y = 0.165;
+  partyHatGroup.add(hatCone, hatBrim, hatPom);
+  headGroup.add(partyHatGroup);
+
+  // 14/14 Master Gift Reward: Sparkling Golden Star Crown + Crimson/Gold Bell Collar
+  const goldenCrownGroup = new THREE.Group();
+  goldenCrownGroup.position.set(0, 0.145, 0.015);
+  goldenCrownGroup.visible = false;
+  const crownGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xffd66b,
+    emissive: 0xffb338,
+    emissiveIntensity: 0.35,
+    metalness: 0.55,
+    roughness: 0.25,
+  });
+  const crownBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.068, 0.058, 0.045, 16, 1, true),
+    crownGoldMat,
+  );
+  crownBand.position.y = 0.022;
+  goldenCrownGroup.add(crownBand);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.05, 6), crownGoldMat);
+    spike.position.set(Math.cos(a) * 0.058, 0.055, Math.sin(a) * 0.058);
+    goldenCrownGroup.add(spike);
+  }
+  const crownGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.022, 0),
+    new THREE.MeshBasicMaterial({ color: 0xff9ec4 }),
+  );
+  crownGem.position.set(0, 0.088, 0);
+  goldenCrownGroup.add(crownGem);
+  headGroup.add(goldenCrownGroup);
+
+  const goldenCollarGroup = new THREE.Group();
+  goldenCollarGroup.position.set(0, 0.04, 0.16);
+  goldenCollarGroup.visible = false;
+  const collarBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.11, 0.016, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xd95f67, roughness: 0.4 }),
+  );
+  collarBand.rotation.x = Math.PI * 0.42;
+  const collarBell = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), crownGoldMat);
+  collarBell.position.set(0, -0.055, 0.095);
+  goldenCollarGroup.add(collarBand, collarBell);
+  bodyGroup.add(goldenCollarGroup);
+
   // Expressive Eyes (open + closed sleeping eyelids)
   const makeEye = (xSign: number) => {
     const group = new THREE.Group();
@@ -297,6 +368,9 @@ export function createCherryCat(contactShadowTex: THREE.Texture): CherryRig {
     hitProxy,
     shadowDisc,
     purrHeartGroup,
+    partyHatGroup,
+    goldenCrownGroup,
+    goldenCollarGroup,
   };
 }
 
@@ -307,19 +381,55 @@ export function updateCherryRig(
   elapsed: number,
   moveSpeed: number,
   lookTargetWorld?: THREE.Vector3,
+  hasPartyHat = false,
+  extra?: { isMunching?: boolean; celebrateTimer?: number; hasGoldenGift?: boolean },
 ): void {
+  const hasGoldenGift = Boolean(extra?.hasGoldenGift);
+  rig.goldenCrownGroup.visible = hasGoldenGift;
+  rig.goldenCollarGroup.visible = hasGoldenGift;
+  rig.partyHatGroup.visible = hasPartyHat && !hasGoldenGift;
+
+  if (hasGoldenGift) {
+    rig.goldenCrownGroup.rotation.y = elapsed * 0.9;
+    rig.goldenCrownGroup.rotation.z = Math.sin(elapsed * 3.2) * 0.04;
+  } else if (hasPartyHat) {
+    rig.partyHatGroup.rotation.z = -0.1 + Math.sin(elapsed * 3.5) * 0.04;
+  }
+
   const damp = (cur: number, target: number, lambda: number) =>
     THREE.MathUtils.damp(cur, target, lambda, dt);
 
   const isSleeping = behavior === 'sleeping';
+  const isMunching = Boolean(extra?.isMunching);
+  const celebrateTimer = extra?.celebrateTimer ?? 0;
+
   rig.eyeLeftOpen.visible = !isSleeping;
   rig.eyeRightOpen.visible = !isSleeping;
   rig.eyelidLeft.visible = isSleeping;
   rig.eyelidRight.visible = isSleeping;
 
-  // Gentle breathing scale
-  const breath = Math.sin(elapsed * (isSleeping ? 1.7 : 2.6)) * 0.025;
-  rig.bodyGroup.scale.set(1 + breath * 0.6, 1 + breath, 1);
+  // Gentle breathing + squash/stretch
+  const breath = Math.sin(elapsed * (isSleeping ? 1.7 : 2.8)) * 0.025;
+  const leapBounce = celebrateTimer > 0 ? Math.abs(Math.sin(elapsed * 9.5)) * 0.18 : 0;
+  rig.bodyGroup.scale.set(1 + breath * 0.6, 1 + breath + leapBounce * 0.25, 1);
+
+  if (celebrateTimer > 0) {
+    // Joyful spin-hop!
+    rig.bodyGroup.position.y = 0.22 + leapBounce;
+    rig.bodyGroup.rotation.y += dt * 7.2;
+    rig.headGroup.rotation.x = -0.22;
+    rig.legFL.rotation.x = -0.45;
+    rig.legFR.rotation.x = -0.45;
+    rig.legBL.rotation.x = 0.45;
+    rig.legBR.rotation.x = 0.45;
+    for (let i = 0; i < rig.tailSegments.length; i++) {
+      rig.tailSegments[i].rotation.x = -0.35;
+      rig.tailSegments[i].rotation.z = Math.sin(elapsed * 10 + i * 0.7) * 0.35;
+    }
+    return;
+  } else {
+    rig.bodyGroup.rotation.y = damp(rig.bodyGroup.rotation.y, 0, 10);
+  }
 
   if (behavior === 'sleeping') {
     rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.125, 6);
@@ -338,7 +448,7 @@ export function updateCherryRig(
       rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, i === 0 ? 1.25 : 0.35, 5);
       rig.tailSegments[i].rotation.z = damp(
         rig.tailSegments[i].rotation.z,
-        (i === 0 ? 0.55 : 0.42) + Math.sin(elapsed * 0.9 + i) * 0.03,
+        (i === 0 ? 0.55 : 0.42) + Math.sin(elapsed * 0.9 + i) * 0.05,
         5,
       );
     }
@@ -364,7 +474,7 @@ export function updateCherryRig(
     rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.21, 7);
     rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, -0.38, 7);
     rig.headGroup.position.y = damp(rig.headGroup.position.y, 0.18, 7);
-    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, 0.32, 7);
+    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, isMunching ? 0.55 + Math.sin(elapsed * 14) * 0.16 : 0.32, 10);
     rig.legFL.rotation.x = damp(rig.legFL.rotation.x, 0.35, 7);
     rig.legFR.rotation.x = damp(rig.legFR.rotation.x, 0.35, 7);
     rig.legBL.rotation.x = damp(rig.legBL.rotation.x, -0.75, 7);
@@ -379,41 +489,40 @@ export function updateCherryRig(
       );
     }
   } else if (behavior === 'walking' || behavior === 'following' || behavior === 'chasing') {
-    const strideFreq = behavior === 'chasing' ? 12 : 8.5;
-    const swing = Math.sin(elapsed * strideFreq) * Math.min(0.6, 0.25 + moveSpeed * 0.22);
-    rig.bodyGroup.position.y = damp(
-      rig.bodyGroup.position.y,
-      0.22 + Math.abs(Math.sin(elapsed * strideFreq)) * 0.025,
-      12,
-    );
-    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, 0.03, 8);
+    const isChase = behavior === 'chasing';
+    const strideFreq = isChase ? 13 : 8.5;
+    const swing = Math.sin(elapsed * strideFreq) * Math.min(0.65, 0.25 + moveSpeed * 0.24);
+    const gallopHop = isChase ? Math.abs(Math.sin(elapsed * strideFreq)) * 0.065 : Math.abs(Math.sin(elapsed * strideFreq)) * 0.025;
+    rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.22 + gallopHop, 12);
+    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, isChase ? Math.cos(elapsed * strideFreq) * 0.12 : 0.03, 10);
     rig.headGroup.position.y = damp(rig.headGroup.position.y, 0.14, 8);
-    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, -0.05, 8);
+    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, isChase ? -0.14 : -0.05, 8);
     rig.headGroup.rotation.z = damp(rig.headGroup.rotation.z, 0, 8);
 
-    rig.legFL.rotation.x = swing;
-    rig.legBR.rotation.x = swing;
-    rig.legFR.rotation.x = -swing;
-    rig.legBL.rotation.x = -swing;
+    rig.legFL.rotation.x = isChase ? swing : swing;
+    rig.legFR.rotation.x = isChase ? swing * 0.85 : -swing;
+    rig.legBL.rotation.x = isChase ? -swing : -swing;
+    rig.legBR.rotation.x = isChase ? -swing * 0.85 : swing;
 
     for (let i = 0; i < rig.tailSegments.length; i++) {
       rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, -0.22, 8);
-      rig.tailSegments[i].rotation.z = Math.sin(elapsed * 4.5 + i * 0.7) * 0.25;
+      rig.tailSegments[i].rotation.z = Math.sin(elapsed * 4.5 + i * 0.7) * 0.28;
     }
   } else {
     // idle / waking / petted
-    const happyBob = behavior === 'petted' ? Math.sin(elapsed * 9) * 0.025 : 0;
+    const isPet = behavior === 'petted';
+    const happyBob = isPet ? Math.sin(elapsed * 7.5) * 0.035 : 0;
     rig.bodyGroup.position.y = damp(rig.bodyGroup.position.y, 0.22 + happyBob, 9);
-    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, 0, 8);
-    rig.headGroup.position.y = damp(rig.headGroup.position.y, 0.14, 8);
+    rig.bodyGroup.rotation.x = damp(rig.bodyGroup.rotation.x, isPet ? -0.14 : 0, 8);
+    rig.headGroup.position.y = damp(rig.headGroup.position.y, isPet ? 0.17 : 0.14, 8);
     rig.headGroup.rotation.x = damp(
       rig.headGroup.rotation.x,
-      behavior === 'petted' ? -0.18 : 0,
-      8,
+      isMunching ? 0.35 + Math.sin(elapsed * 14) * 0.18 : isPet ? -0.26 : 0,
+      10,
     );
     rig.headGroup.rotation.z = damp(
       rig.headGroup.rotation.z,
-      behavior === 'petted' ? Math.sin(elapsed * 5) * 0.14 : 0,
+      isPet ? Math.sin(elapsed * 4.5) * 0.2 : 0,
       8,
     );
 
@@ -422,10 +531,10 @@ export function updateCherryRig(
     rig.legBL.rotation.x = damp(rig.legBL.rotation.x, 0, 8);
     rig.legBR.rotation.x = damp(rig.legBR.rotation.x, 0, 8);
 
-    const wagSpeed = behavior === 'petted' ? 6.5 : 2.2;
-    const wagAmp = behavior === 'petted' ? 0.35 : 0.15;
+    const wagSpeed = isPet ? 7.0 : 2.2;
+    const wagAmp = isPet ? 0.38 : 0.15;
     for (let i = 0; i < rig.tailSegments.length; i++) {
-      rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, -0.26, 6);
+      rig.tailSegments[i].rotation.x = damp(rig.tailSegments[i].rotation.x, -0.28, 6);
       rig.tailSegments[i].rotation.z = Math.sin(elapsed * wagSpeed + i * 0.65) * wagAmp;
     }
   }
@@ -454,7 +563,7 @@ export function updateCherryRig(
   // Affection sparkles visibility
   rig.purrHeartGroup.visible = behavior === 'petted';
   if (rig.purrHeartGroup.visible) {
-    rig.purrHeartGroup.rotation.y += dt * 2.2;
-    rig.purrHeartGroup.position.y = 0.62 + Math.sin(elapsed * 4) * 0.05;
+    rig.purrHeartGroup.rotation.y += dt * 2.4;
+    rig.purrHeartGroup.position.y = 0.64 + Math.sin(elapsed * 4.5) * 0.06;
   }
 }

@@ -1,10 +1,23 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
-import type { CherryBehavior, InteractableInfo, StoryNote, WorldId } from '../types/world';
+import type {
+  CherryBehavior,
+  InteractableInfo,
+  SaniaAction,
+  SaniaExpression,
+  StoryNote,
+  WorldId,
+} from '../types/world';
 import { useWorldStore } from '../state/useWorldStore';
 import { WorldAudioEngine } from './audio';
 import { createCherryCat, updateCherryRig, type CherryRig } from './cherryModel';
+import { CollectiblesVisualManager } from './collectiblesVisuals';
+import {
+  checkCollectiblePickups,
+  computeParabolicArc,
+  getWorldCollectionProgress,
+} from './gameplay';
 import {
   computeMovementVector,
   decideNextCherryBehavior,
@@ -12,7 +25,9 @@ import {
   resolvePlayerMovement,
   WORLD_META,
 } from './physics';
+import { hasUnlockedAllTreasuresGift } from './wishes';
 import { createProceduralTextures, type TextureLibrary } from './textures';
+import { createTravelerAvatar, updateTravelerRig, type TravelerRig } from './travelerModel';
 import { buildBedroomWorld } from './worlds/bedroom';
 import { buildGardenWorld } from './worlds/garden';
 import { buildCottageWorld } from './worlds/cottage';
@@ -26,79 +41,6 @@ const _camTargetPos = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
 const _cherryLook = new THREE.Vector3();
-
-interface TravelerRig {
-  root: THREE.Group;
-  body: THREE.Group;
-  legL: THREE.Mesh;
-  legR: THREE.Mesh;
-  armL: THREE.Mesh;
-  armR: THREE.Mesh;
-}
-
-function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerRig {
-  const root = new THREE.Group();
-
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 20),
-    new THREE.MeshBasicMaterial({
-      map: contactShadowTex,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
-  root.add(shadow);
-
-  const body = new THREE.Group();
-  root.add(body);
-
-  const coatMat = new THREE.MeshStandardMaterial({ color: 0xd98a7c, roughness: 0.82 });
-  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x5c687c, roughness: 0.85 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0cbb4, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x2e2320, roughness: 0.85 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf4e3cf, roughness: 0.88 });
-
-  const legGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.45, 10);
-  const legL = new THREE.Mesh(legGeo, skirtMat);
-  legL.position.set(-0.09, 0.24, 0);
-  legL.castShadow = true;
-  const legR = new THREE.Mesh(legGeo, skirtMat);
-  legR.position.set(0.09, 0.24, 0);
-  legR.castShadow = true;
-
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 0.62, 14), coatMat);
-  torso.position.y = 0.72;
-  torso.castShadow = true;
-
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 8, 16), scarfMat);
-  scarf.rotation.x = Math.PI / 2;
-  scarf.position.y = 1.02;
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 14), skinMat);
-  head.position.set(0, 1.24, 0.015);
-  head.castShadow = true;
-
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.186, 18, 14), hairMat);
-  hairCap.position.set(0, 1.26, -0.025);
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.182, 16, 14), hairMat);
-  hairBack.scale.set(1.0, 1.18, 0.78);
-  hairBack.position.set(0, 1.16, -0.058);
-
-  const armGeo = new THREE.CapsuleGeometry(0.042, 0.26, 6, 10);
-  const armL = new THREE.Mesh(armGeo, coatMat);
-  armL.position.set(-0.22, 0.78, 0);
-  armL.rotation.z = 0.14;
-  const armR = new THREE.Mesh(armGeo, coatMat);
-  armR.position.set(0.22, 0.78, 0);
-  armR.rotation.z = -0.14;
-
-  body.add(legL, legR, torso, scarf, head, hairCap, hairBack, armL, armR);
-
-  return { root, body, legL, legR, armL, armR };
-}
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -124,6 +66,7 @@ export class WorldEngine {
   private audio = new WorldAudioEngine();
   private cherry: CherryRig;
   private traveler: TravelerRig;
+  private collectibles = new CollectiblesVisualManager();
   private currentBuiltWorld: BuiltWorld | null = null;
   private currentWorldId: WorldId = 'bedroom';
   private isSoftwareGl: boolean;
@@ -139,12 +82,38 @@ export class WorldEngine {
   private cameraDist = 4.2;
 
   private introBlend = 0; // 0 = title window frame, 1 = full gameplay follow
+  private expressionTimer = 0;
+  private reactionCameraTimer = 0;
+  private saniaAction: SaniaAction = 'idle';
+  private saniaActionTimer = 0;
+  private saniaActionDuration = 1;
+  private saniaActionNext: (() => void) | null = null;
+  private pendingInteraction: {
+    interactId: string;
+    targetX: number;
+    targetZ: number;
+    stopRadius: number;
+  } | null = null;
   private cherryBehavior: CherryBehavior = 'sleeping';
   private cherryPos = { x: -1.45, y: 0, z: -2.55 };
   private cherryYaw = 0.5;
   private cherryTarget = { x: -1.45, z: -2.55 };
   private cherryTimer = 6;
   private cherryRestingOnBed = false;
+  private cherryJump: {
+    sx: number;
+    sy: number;
+    sz: number;
+    ex: number;
+    ey: number;
+    ez: number;
+    t: number;
+    dur: number;
+    onLand?: () => void;
+  } | null = null;
+  private cherryArriveCallback: (() => void) | null = null;
+  private cherryMunchTimer = 0;
+  private cherryCelebrateTimer = 0;
 
   private isPointerDown = false;
   private pointerStart = { x: 0, y: 0 };
@@ -157,6 +126,9 @@ export class WorldEngine {
   private elapsed = 0;
   private hudThrottleTimer = 0;
   private noteTimer: number | null = null;
+  private wishTimeoutId: number | null = null;
+  private fireworksTimeoutId: number | null = null;
+  private giftTimeoutId: number | null = null;
   private resizeObserver: ResizeObserver;
 
   constructor(container: HTMLElement) {
@@ -206,7 +178,7 @@ export class WorldEngine {
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
     this.cherry = createCherryCat(this.textures.contactShadow);
     this.traveler = createTravelerAvatar(this.textures.contactShadow);
-    this.scene.add(this.cherry.root, this.traveler.root);
+    this.scene.add(this.cherry.root, this.traveler.root, this.collectibles.group);
 
     store.setLoadingProgress(80);
     this.loadWorldSync('bedroom');
@@ -296,6 +268,37 @@ export class WorldEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     const state = useWorldStore.getState();
 
+    // Discreet creator-only shortcut (Ctrl+Shift+M) to inspect wishes on creator device
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyM') {
+      e.preventDefault();
+      this.keysPressed.clear();
+      state.setCreatorWishesOpen(!state.creatorWishesOpen);
+      return;
+    }
+
+    // Never intercept typing inside text fields/textareas
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement
+    ) {
+      if (e.code === 'Escape') {
+        this.keysPressed.clear();
+        if (state.creatorWishesOpen) state.setCreatorWishesOpen(false);
+        else if (state.wishModalOpen) state.setWishModalOpen(false);
+      }
+      return;
+    }
+
+    if (state.creatorWishesOpen || state.wishModalOpen || state.giftModalOpen) {
+      if (e.code === 'Escape') {
+        this.keysPressed.clear();
+        if (state.creatorWishesOpen) state.setCreatorWishesOpen(false);
+        else if (state.wishModalOpen) state.setWishModalOpen(false);
+        else if (state.giftModalOpen) state.setGiftModalOpen(false);
+      }
+      return;
+    }
+
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (state.mode === 'playing') {
         if (state.birthdayLetterOpen) {
@@ -327,6 +330,8 @@ export class WorldEngine {
 
     if (e.code === 'KeyE') {
       this.triggerPrimaryInteraction();
+    } else if (e.code === 'KeyF') {
+      this.inspectSaniaReaction('shocked');
     } else if (e.code === 'KeyH') {
       state.toggleHudCollapsed();
     } else if (e.code === 'KeyM') {
@@ -347,7 +352,16 @@ export class WorldEngine {
   };
 
   private onPointerDown = (e: PointerEvent) => {
-    if (useWorldStore.getState().mode !== 'playing') return;
+    const state = useWorldStore.getState();
+    if (
+      state.mode !== 'playing' ||
+      state.wishModalOpen ||
+      state.giftModalOpen ||
+      state.creatorWishesOpen ||
+      state.birthdayLetterOpen
+    ) {
+      return;
+    }
     this.isPointerDown = true;
     this.pointerMoved = false;
     this.pointerStart = { x: e.clientX, y: e.clientY };
@@ -362,6 +376,7 @@ export class WorldEngine {
       Math.hypot(e.clientX - this.pointerStart.x, e.clientY - this.pointerStart.y) > 6
     ) {
       this.pointerMoved = true;
+      this.reactionCameraTimer = 0;
     }
     this.cameraYaw -= dx * 0.0055;
     this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.004, 0.08, 0.72);
@@ -514,6 +529,29 @@ export class WorldEngine {
     this.cameraPitch = worldId === 'garden' || worldId === 'birthday' ? 0.19 : 0.14;
     this.cameraDist = worldId === 'garden' || worldId === 'birthday' ? 4.5 : 3.45;
 
+    if (this.wishTimeoutId !== null) {
+      clearTimeout(this.wishTimeoutId);
+      this.wishTimeoutId = null;
+    }
+    if (this.fireworksTimeoutId !== null) {
+      clearTimeout(this.fireworksTimeoutId);
+      this.fireworksTimeoutId = null;
+    }
+    if (this.giftTimeoutId !== null) {
+      clearTimeout(this.giftTimeoutId);
+      this.giftTimeoutId = null;
+    }
+
+    this.pendingInteraction = null;
+    this.saniaAction = 'idle';
+    this.saniaActionTimer = 0;
+    this.saniaActionDuration = 1;
+    this.saniaActionNext = null;
+    this.cherryJump = null;
+    this.cherryArriveCallback = null;
+    this.cherryMunchTimer = 0;
+    this.cherryCelebrateTimer = 0;
+
     this.cherryPos = { x: meta.cherrySpawn.x, y: 0, z: meta.cherrySpawn.z };
     this.cherryTarget = { x: meta.cherrySpawn.x, z: meta.cherrySpawn.z };
     this.cherryBehavior = meta.cherrySpawn.behavior;
@@ -527,6 +565,12 @@ export class WorldEngine {
     const store = useWorldStore.getState();
     store.setCurrentWorld(worldId);
     store.setCherryBehavior(this.cherryBehavior);
+    store.setSaniaExpression('calm');
+    this.expressionTimer = 0;
+    this.reactionCameraTimer = 0;
+
+    this.collectibles.rebuildForWorld(worldId, new Set(store.collectedIds));
+
     if (worldId === 'birthday') {
       store.setBirthdayCakeStage('unlit');
       store.setBirthdayLetterOpen(false);
@@ -542,6 +586,79 @@ export class WorldEngine {
     store.setNearbyInteractable(initialNearest);
     this.updateCamera(1.0);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private playSaniaAction(
+    action: SaniaAction,
+    duration: number,
+    onComplete?: () => void,
+  ): void {
+    this.saniaAction = action;
+    this.saniaActionTimer = duration;
+    this.saniaActionDuration = Math.max(0.01, duration);
+    this.saniaActionNext = onComplete ?? null;
+  }
+
+  private faceTarget(tx: number, tz: number): void {
+    const dx = tx - this.playerPos.x;
+    const dz = tz - this.playerPos.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.playerYaw = Math.atan2(dx, dz);
+    }
+  }
+
+  public triggerSaniaReaction(
+    expression: SaniaExpression,
+    duration = 3.2,
+    frameFace = false,
+  ): void {
+    useWorldStore.getState().setSaniaExpression(expression);
+    this.expressionTimer = duration;
+    if (frameFace) {
+      this.reactionCameraTimer = Math.min(duration, 3.2);
+    }
+  }
+
+  public inspectSaniaReaction(expression: SaniaExpression = 'shocked'): void {
+    this.audio.unlock();
+    this.audio.playSurpriseSparkle();
+    this.triggerSaniaReaction(expression, 3.6, true);
+    this.playSaniaAction('gasp', 1.65, () => {
+      this.playSaniaAction('cheer', 1.85);
+    });
+    this.cherryCelebrateTimer = Math.max(this.cherryCelebrateTimer, 1.2);
+    this.presentNote({
+      id: 'sania_amazed',
+      title: 'Pure Wonder',
+      body: 'Sania gasps with her hands on her cheeks and cheers happily with Cherry right beside her.',
+    });
+  }
+
+  public launchFireworks(): void {
+    if (this.currentWorldId !== 'birthday') return;
+    const store = useWorldStore.getState();
+    this.audio.unlock();
+    this.audio.playFireworkPop();
+    this.currentBuiltWorld?.onAction?.('fireworks');
+    store.setFireworksActive(true);
+    store.addScorePoints(40);
+    this.cherryCelebrateTimer = 1.6;
+    this.triggerSaniaReaction('shocked', 3.8, true);
+    this.playSaniaAction('gasp', 1.55, () => {
+      this.playSaniaAction('cheer', 1.9);
+    });
+    this.presentNote({
+      id: 'fireworks_show',
+      title: 'Sunset Fireworks!',
+      body: 'Rockets streak across the evening sky and burst — Sania gasps and cheers in total awe!',
+    });
+    if (this.fireworksTimeoutId !== null) clearTimeout(this.fireworksTimeoutId);
+    this.fireworksTimeoutId = window.setTimeout(() => {
+      this.fireworksTimeoutId = null;
+      if (!this.disposed) {
+        useWorldStore.getState().setFireworksActive(false);
+      }
+    }, 3400);
   }
 
   public triggerPrimaryInteraction(): void {
@@ -571,18 +688,59 @@ export class WorldEngine {
     }
   }
 
-  public executeInteraction(interactId: string): void {
+  public executeInteraction(interactId: string, skipWalk = false): void {
     const store = useWorldStore.getState();
     this.audio.unlock();
 
+    // Auto-walk Sania smoothly up to distant clicked objects before triggering choreography
+    if (!skipWalk && this.currentBuiltWorld) {
+      let walkTarget: { x: number; z: number; radius: number } | null = null;
+      if (interactId === 'cherry') {
+        walkTarget = { x: this.cherryPos.x, z: this.cherryPos.z, radius: 1.25 };
+      } else {
+        const info = this.currentBuiltWorld.interactables.find((i) => i.id === interactId);
+        const alreadyOpen =
+          (interactId === 'window' && store.windowFocused) ||
+          (interactId === 'cottage_window' && store.windowFocused) ||
+          (interactId === 'bench' && store.sittingOnBench) ||
+          (interactId === 'hearth_chair' && store.sittingOnBench);
+        if (info && !alreadyOpen) {
+          const stopRad =
+            interactId === 'cake' ? 2.15 : Math.min(1.8, info.radius);
+          walkTarget = { x: info.x, z: info.z, radius: stopRad };
+        }
+      }
+
+      if (walkTarget) {
+        const dist = Math.hypot(this.playerPos.x - walkTarget.x, this.playerPos.z - walkTarget.z);
+        if (dist > walkTarget.radius) {
+          if (store.sittingOnBench) store.setSittingOnBench(false);
+          if (store.windowFocused) {
+            store.setWindowFocused(false);
+            this.audio.setWorld(this.currentWorldId, false);
+          }
+          this.pendingInteraction = {
+            interactId,
+            targetX: walkTarget.x,
+            targetZ: walkTarget.z,
+            stopRadius: walkTarget.radius,
+          };
+          return;
+        }
+      }
+    }
+
     if (interactId === 'cherry') {
+      this.faceTarget(this.cherryPos.x, this.cherryPos.z);
       this.cherryRestingOnBed = false;
+      this.cherryJump = null;
       this.cherryPos.y = 0;
 
       if (this.cherryBehavior === 'sleeping') {
         this.cherryBehavior = 'waking';
-        this.cherryTimer = 1.4;
+        this.cherryTimer = 1.6;
         store.setCherryBehavior('waking');
+        this.playSaniaAction('pet', 1.4);
         this.audio.playMeow();
         this.presentNote({
           id: 'cherry_wake',
@@ -594,6 +752,9 @@ export class WorldEngine {
         this.cherryTimer = 3.2;
         store.setCherryBehavior('petted');
         store.incrementCherryCuddles();
+        store.addScorePoints(15);
+        this.triggerSaniaReaction('happy', 2.8, false);
+        this.playSaniaAction('pet', 2.6);
         this.audio.playPurr();
         const messages = [
           'Cherry leans into your hand with a warm purr — he always comes to Sania for cuddles.',
@@ -614,6 +775,8 @@ export class WorldEngine {
       store.setWindowFocused(nextFocus);
       this.audio.setWorld('bedroom', nextFocus);
       if (nextFocus) {
+        this.faceTarget(-1.0, -3.9);
+        this.triggerSaniaReaction('impressed', 2.8, false);
         this.presentNote({
           id: 'window_rain',
           title: 'Rainy Afternoon',
@@ -624,30 +787,96 @@ export class WorldEngine {
     }
 
     if (interactId === 'bed') {
-      if (this.currentBuiltWorld?.bedTarget) {
-        this.cherryRestingOnBed = true;
-        this.cherryPos.x = this.currentBuiltWorld.bedTarget.x;
-        this.cherryPos.y = this.currentBuiltWorld.bedTarget.y;
-        this.cherryPos.z = this.currentBuiltWorld.bedTarget.z;
-        this.cherryBehavior = 'sleeping';
-        this.cherryTimer = 12;
-        store.setCherryBehavior('sleeping');
-        this.audio.playPurr();
+      const bedTarget = this.currentBuiltWorld?.bedTarget;
+      if (bedTarget) {
+        this.faceTarget(bedTarget.x, bedTarget.z);
+        this.cherryArriveCallback = null;
+        this.cherryRestingOnBed = false;
+        this.cherryJump = {
+          sx: this.cherryPos.x,
+          sy: this.cherryPos.y,
+          sz: this.cherryPos.z,
+          ex: bedTarget.x,
+          ey: bedTarget.y,
+          ez: bedTarget.z,
+          t: 0,
+          dur: 0.72,
+          onLand: () => {
+            this.cherryRestingOnBed = true;
+            this.cherryBehavior = 'sleeping';
+            this.cherryTimer = 12;
+            useWorldStore.getState().setCherryBehavior('sleeping');
+            this.audio.playPurr();
+          },
+        };
+        store.addScorePoints(15);
+        this.triggerSaniaReaction('happy', 2.6, false);
+        this.playSaniaAction('pet', 1.2);
+        this.audio.playMeow();
         this.presentNote({
           id: 'bed_nap',
           title: 'Cozy Nap',
-          body: 'Cherry hops gently onto the quilt and curls up — right where he loves to sleep beside Sania.',
+          body: 'Cherry leaps gracefully onto the quilt and curls up — right where he loves to sleep beside Sania.',
         });
       }
       return;
     }
 
     if (interactId === 'books') {
+      this.faceTarget(2.55, -2.55);
       this.audio.playSoftChime();
+      this.triggerSaniaReaction('happy', 2.2, false);
+      this.playSaniaAction('scoop', 0.7);
       this.presentNote({
         id: 'books_note',
         title: 'Little Details',
         body: 'Warm tea, soft rain, quiet daydreaming, and a sleepy orange cat waiting nearby.',
+      });
+      return;
+    }
+
+    if (interactId === 'treat_jar') {
+      this.faceTarget(-2.75, -2.55);
+      this.playSaniaAction('pour', 0.75, () => {
+        this.playSaniaAction('gasp', 2.5);
+      });
+      this.currentBuiltWorld?.onAction?.('give_treat');
+      this.cherryRestingOnBed = false;
+      this.cherryJump = null;
+      this.cherryPos.y = 0;
+      this.cherryBehavior = 'walking';
+      this.cherryTarget = { x: -2.35, z: -2.1 };
+      this.cherryTimer = 5.0;
+      this.cherryArriveCallback = () => {
+        this.cherryMunchTimer = 1.5;
+        this.cherryCelebrateTimer = 1.4;
+      };
+      store.setCherryBehavior('walking');
+      store.addScorePoints(30);
+      this.audio.playMeow();
+      this.audio.playSurpriseSparkle();
+      this.triggerSaniaReaction('impressed', 3.4, true);
+      this.presentNote({
+        id: 'treat_note',
+        title: 'Treat Time!',
+        body: 'Golden treats arc into Cherry’s bowl — he munches happily and does a joyful spin!',
+      });
+      return;
+    }
+
+    if (interactId === 'record_player') {
+      this.faceTarget(-4.0, -0.4);
+      this.playSaniaAction('scoop', 0.65, () => {
+        this.playSaniaAction('gasp', 1.6);
+      });
+      this.currentBuiltWorld?.onAction?.('toggle_record');
+      this.audio.playCollectChime();
+      store.addScorePoints(20);
+      this.triggerSaniaReaction('happy', 2.8, false);
+      this.presentNote({
+        id: 'record_note',
+        title: 'Rainy Vinyl Melody',
+        body: 'A gentle warm record spins softly beside the bookshelf while the rain taps on the glass.',
       });
       return;
     }
@@ -663,6 +892,7 @@ export class WorldEngine {
         this.cherryTarget = { x: -1.1, z: -1.1 };
         this.cherryTimer = 8;
         store.setCherryBehavior('sitting');
+        this.triggerSaniaReaction('happy', 2.5, false);
         this.presentNote({
           id: 'bench_rest',
           title: 'Peaceful Walk',
@@ -673,25 +903,37 @@ export class WorldEngine {
     }
 
     if (interactId === 'flowers') {
+      this.faceTarget(2.4, 1.2);
       this.audio.playSoftChime();
+      this.triggerSaniaReaction('impressed', 2.6, false);
+      this.playSaniaAction('scoop', 0.6, () => {
+        this.playSaniaAction('gasp', 1.8);
+      });
       this.presentNote({
         id: 'flowers_note',
         title: 'Wildflowers',
-        body: 'Wildflowers swaying gently in the afternoon sun — simple, unhurried, and peaceful.',
+        body: 'Wildflowers bloom open as you stroll along the sunny garden path!',
       });
       return;
     }
 
     if (interactId === 'butterfly') {
+      this.faceTarget(1.8, 1.4);
       this.cherryBehavior = 'chasing';
       this.cherryTarget = { x: 1.8, z: 1.4 };
       this.cherryTimer = 4.6;
       store.setCherryBehavior('chasing');
+      store.addScorePoints(20);
       this.audio.playMeow();
+      this.currentBuiltWorld?.onAction?.('catch_burst', { x: 1.8, z: 1.4 });
+      this.triggerSaniaReaction('shocked', 3.2, true);
+      this.playSaniaAction('scoop', 0.55, () => {
+        this.playSaniaAction('gasp', 2.3);
+      });
       this.presentNote({
         id: 'butterfly_chase',
         title: 'Playful Cherry',
-        body: 'Cherry spots a sunlit butterfly and bounds playfully across the grass!',
+        body: 'Cherry spots a sunlit butterfly and bounds across the grass — Sania gasps in delight!',
       });
       return;
     }
@@ -703,11 +945,24 @@ export class WorldEngine {
       if (sitting) {
         this.playerPos = { x: -0.2, z: 0.65 };
         this.playerYaw = -2.35;
-        this.cherryBehavior = 'sleeping';
-        if (this.currentBuiltWorld?.bedTarget) {
-          this.cherryPos = { ...this.currentBuiltWorld.bedTarget };
+        const bedTarget = this.currentBuiltWorld?.bedTarget;
+        if (bedTarget) {
+          this.cherryRestingOnBed = false;
+          this.cherryJump = {
+            sx: this.cherryPos.x,
+            sy: this.cherryPos.y,
+            sz: this.cherryPos.z,
+            ex: bedTarget.x,
+            ey: bedTarget.y,
+            ez: bedTarget.z,
+            t: 0,
+            dur: 0.65,
+            onLand: () => {
+              this.cherryBehavior = 'sleeping';
+              useWorldStore.getState().setCherryBehavior('sleeping');
+            },
+          };
         }
-        store.setCherryBehavior('sleeping');
         this.presentNote({
           id: 'cottage_hearth',
           title: 'By the Fire',
@@ -722,6 +977,7 @@ export class WorldEngine {
       store.setWindowFocused(nextFocus);
       this.audio.setWorld('cottage', nextFocus);
       if (nextFocus) {
+        this.faceTarget(1.95, -3.9);
         this.presentNote({
           id: 'cottage_view',
           title: 'Misty Hills',
@@ -732,7 +988,9 @@ export class WorldEngine {
     }
 
     if (interactId === 'shelves') {
+      this.faceTarget(4.2, -0.4);
       this.audio.playSoftChime();
+      this.playSaniaAction('scoop', 0.65);
       this.presentNote({
         id: 'shelves_note',
         title: 'Comfort & Warmth',
@@ -741,30 +999,126 @@ export class WorldEngine {
       return;
     }
 
+    if (interactId === 'fireplace') {
+      this.faceTarget(-2.35, -3.25);
+      this.currentBuiltWorld?.onAction?.('stoke_hearth');
+      this.audio.playSurpriseSparkle();
+      store.addScorePoints(35);
+      this.triggerSaniaReaction('shocked', 3.4, true);
+      this.playSaniaAction('pour', 0.5, () => {
+        this.playSaniaAction('gasp', 2.8);
+      });
+      this.presentNote({
+        id: 'hearth_spark',
+        title: 'Fairy Jars Aglow!',
+        body: 'Golden embers rise up the stone chimney and light all the hanging fairy jars across the beams!',
+      });
+      return;
+    }
+
+    if (interactId === 'tea_kettle') {
+      this.faceTarget(-1.25, 0.65);
+      this.currentBuiltWorld?.onAction?.('brew_tea');
+      this.audio.playCollectChime();
+      store.addScorePoints(25);
+      this.triggerSaniaReaction('impressed', 2.9, false);
+      this.playSaniaAction('pour', 0.65, () => {
+        this.playSaniaAction('gasp', 2.0);
+      });
+      this.presentNote({
+        id: 'tea_note',
+        title: 'Warm Cinnamon Tea',
+        body: 'The teapot lifts and pours a fragrant golden cup — a quiet, comforting afternoon.',
+      });
+      return;
+    }
+
+    if (interactId === 'fireworks_stand') {
+      this.launchFireworks();
+      return;
+    }
+
     if (interactId === 'cake') {
+      this.faceTarget(0, 0);
       if (store.birthdayCakeStage === 'unlit') {
         this.currentBuiltWorld?.onAction?.('light_candles');
         store.setBirthdayCakeStage('lit');
+        store.addScorePoints(30);
         this.audio.playCandleSparkle();
+        this.triggerSaniaReaction('impressed', 3.0, true);
+        this.playSaniaAction('scoop', 0.5, () => {
+          this.playSaniaAction('gasp', 2.4);
+        });
       } else if (store.birthdayCakeStage === 'lit') {
-        this.makeBirthdayWish();
+        this.openWishModal();
       } else {
         store.setBirthdayLetterOpen(true);
       }
     }
   }
 
-  public makeBirthdayWish(): void {
-    const store = useWorldStore.getState();
+  public openWishModal(): void {
+    this.keysPressed.clear();
     this.audio.unlock();
-    this.currentBuiltWorld?.onAction?.('make_wish');
-    store.setBirthdayCakeStage('wished');
-    this.audio.playCandleSparkle();
-    window.setTimeout(() => {
-      if (!this.disposed) {
-        useWorldStore.getState().setBirthdayLetterOpen(true);
-      }
-    }, 1100);
+    this.faceTarget(0, 0);
+    useWorldStore.getState().setWishModalOpen(true);
+  }
+
+  public celebrateGiftReward(): void {
+    this.audio.unlock();
+    this.audio.playSurpriseSparkle();
+    this.cherryCelebrateTimer = 2.0;
+    this.triggerSaniaReaction('shocked', 3.6, true);
+    this.playSaniaAction('gasp', 1.4, () => {
+      this.playSaniaAction('cheer', 1.9);
+    });
+    this.presentNote({
+      id: 'gift_celebrate',
+      title: 'Golden Crown & Bell Collar!',
+      body: 'Cherry sparkles in his golden star crown and crimson bell collar — all 14 treasures united!',
+    });
+  }
+
+  public makeBirthdayWish(): void {
+    this.audio.unlock();
+    this.faceTarget(0, 0);
+    if (this.wishTimeoutId !== null) clearTimeout(this.wishTimeoutId);
+    if (this.fireworksTimeoutId !== null) clearTimeout(this.fireworksTimeoutId);
+
+    this.presentNote({
+      id: 'wish_blowing',
+      title: 'Make a Wish...',
+      body: 'Sania leans over the glowing candles, closes her eyes, and makes a birthday wish...',
+    });
+
+    this.playSaniaAction('blow_wish', 1.05, () => {
+      if (this.disposed) return;
+      const latest = useWorldStore.getState();
+      this.currentBuiltWorld?.onAction?.('make_wish');
+      latest.setBirthdayCakeStage('wished');
+      latest.setCherryPartyHat(true);
+      latest.setFireworksActive(true);
+      latest.addScorePoints(100);
+      this.cherryCelebrateTimer = 1.9;
+      this.audio.playCandleSparkle();
+      this.audio.playFireworkPop();
+      this.triggerSaniaReaction('shocked', 3.6, true);
+      this.playSaniaAction('gasp', 1.5, () => {
+        this.playSaniaAction('cheer', 1.85);
+      });
+      this.presentNote({
+        id: 'wish_fireworks',
+        title: 'Happy Birthday, Sania!',
+        body: 'Fireworks streak across the sunset sky as Cherry pops on a birthday hat and spins with joy!',
+      });
+      this.wishTimeoutId = window.setTimeout(() => {
+        this.wishTimeoutId = null;
+        if (!this.disposed) {
+          useWorldStore.getState().setFireworksActive(false);
+          useWorldStore.getState().setBirthdayLetterOpen(true);
+        }
+      }, 3400);
+    });
   }
 
   public presentNote(note: StoryNote): void {
@@ -841,13 +1195,42 @@ export class WorldEngine {
     if (store.mode !== 'paused') {
       this.elapsed += dt;
       this.currentBuiltWorld?.update(dt, this.elapsed);
+      this.collectibles.update(dt, this.elapsed);
+
+      if (this.expressionTimer > 0) {
+        this.expressionTimer -= dt;
+        if (this.expressionTimer <= 0 && store.saniaExpression !== 'calm') {
+          store.setSaniaExpression('calm');
+        }
+      }
+      if (this.reactionCameraTimer > 0) {
+        this.reactionCameraTimer = Math.max(0, this.reactionCameraTimer - dt);
+      }
+      if (this.saniaActionTimer > 0) {
+        this.saniaActionTimer -= dt;
+        if (this.saniaActionTimer <= 0) {
+          this.saniaAction = 'idle';
+          const next = this.saniaActionNext;
+          this.saniaActionNext = null;
+          next?.();
+        }
+      }
 
       if (store.mode === 'playing') {
         this.updatePlayer(dt);
         this.updateCherryAI(dt);
       } else {
         // Title screen: gentle breathing on sleeping Cherry
-        updateCherryRig(this.cherry, 'sleeping', dt, this.elapsed, 0);
+        updateCherryRig(
+          this.cherry,
+          'sleeping',
+          dt,
+          this.elapsed,
+          0,
+          undefined,
+          store.cherryPartyHat,
+          { hasGoldenGift: store.giftUnlocked },
+        );
       }
 
       this.updateCamera(dt);
@@ -872,16 +1255,43 @@ export class WorldEngine {
     forward += this.joystickInput.y;
     right += this.joystickInput.x;
 
-    const moving = Math.hypot(forward, right) > 0.05;
+    const manualMoving = Math.hypot(forward, right) > 0.05;
+    if (manualMoving) {
+      this.pendingInteraction = null;
+      if (this.saniaActionTimer > 0) {
+        this.saniaAction = 'idle';
+        this.saniaActionTimer = 0;
+        this.saniaActionNext = null;
+      }
+    }
+
+    let autoMoveDir: { x: number; z: number } | null = null;
+    if (!manualMoving && this.pendingInteraction) {
+      const dx = this.pendingInteraction.targetX - this.playerPos.x;
+      const dz = this.pendingInteraction.targetZ - this.playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= this.pendingInteraction.stopRadius) {
+        const pendingId = this.pendingInteraction.interactId;
+        this.pendingInteraction = null;
+        this.executeInteraction(pendingId, true);
+      } else {
+        autoMoveDir = { x: dx / dist, z: dz / dist };
+      }
+    }
+
+    const moving = manualMoving || autoMoveDir !== null;
 
     if (moving) {
+      if (manualMoving && this.reactionCameraTimer > 0) this.reactionCameraTimer = 0;
       if (store.sittingOnBench) store.setSittingOnBench(false);
       if (store.windowFocused) {
         store.setWindowFocused(false);
         this.audio.setWorld(this.currentWorldId, false);
       }
 
-      const moveDir = computeMovementVector(forward, right, this.cameraYaw);
+      const moveDir = manualMoving
+        ? computeMovementVector(forward, right, this.cameraYaw)
+        : autoMoveDir!;
       const speed = this.currentWorldId === 'garden' || this.currentWorldId === 'birthday' ? 3.2 : 2.55;
       const nextPos = resolvePlayerMovement(
         this.playerPos,
@@ -891,7 +1301,17 @@ export class WorldEngine {
         this.currentBuiltWorld.boxes,
         this.currentBuiltWorld.circles,
       );
-      this.playerPos = nextPos;
+      if (autoMoveDir && Math.hypot(nextPos.x - this.playerPos.x, nextPos.z - this.playerPos.z) < 0.002) {
+        // Reached collider edge in front of target -> trigger interaction right away
+        const pendingId = this.pendingInteraction?.interactId;
+        this.pendingInteraction = null;
+        if (pendingId) this.executeInteraction(pendingId, true);
+      } else {
+        this.playerPos = nextPos;
+      }
+      if (this.currentWorldId === 'garden') {
+        this.currentBuiltWorld.onAction?.('bloom_near', this.playerPos);
+      }
       const targetYaw = Math.atan2(moveDir.x, moveDir.z);
       // Smooth shortest-angle yaw interpolation
       let diff = targetYaw - this.playerYaw;
@@ -900,38 +1320,117 @@ export class WorldEngine {
       this.playerYaw += diff * Math.min(1, dt * 10);
     }
 
-    // Animate traveler avatar
+    // Determine effective choreographed SaniaAction + actionProgress
+    let effectiveAction: SaniaAction = 'idle';
+    let actionProgress = 0;
+    if (store.sittingOnBench) {
+      effectiveAction = 'sit';
+    } else if (moving) {
+      effectiveAction = 'walk';
+    } else if (this.saniaActionTimer > 0) {
+      effectiveAction = this.saniaAction;
+      actionProgress = 1 - Math.max(0, this.saniaActionTimer / this.saniaActionDuration);
+    }
+
+    // Subtle affectionate glance toward Cherry when calm/idle
+    let lookYawOffset = 0;
+    if (effectiveAction === 'idle') {
+      const angToCherry = Math.atan2(
+        this.cherryPos.x - this.playerPos.x,
+        this.cherryPos.z - this.playerPos.z,
+      );
+      let rel = angToCherry - this.playerYaw;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      lookYawOffset = THREE.MathUtils.clamp(rel, -0.45, 0.45);
+    }
+
+    // Animate Sania avatar & facial expressions
     this.traveler.root.position.set(
       this.playerPos.x,
       store.sittingOnBench ? -0.14 : 0,
       this.playerPos.z,
     );
     this.traveler.root.rotation.y = this.playerYaw;
+    updateTravelerRig(this.traveler, {
+      dt,
+      elapsed: this.elapsed,
+      action: effectiveAction,
+      actionProgress,
+      expression: store.saniaExpression,
+      lookYawOffset,
+    });
 
-    if (store.sittingOnBench) {
-      this.traveler.legL.rotation.x = -1.2;
-      this.traveler.legR.rotation.x = -1.2;
-      this.traveler.armL.rotation.x = -0.3;
-      this.traveler.armR.rotation.x = -0.3;
-    } else if (moving) {
-      const walkSwing = Math.sin(this.elapsed * 8.5) * 0.45;
-      this.traveler.legL.rotation.x = walkSwing;
-      this.traveler.legR.rotation.x = -walkSwing;
-      this.traveler.armL.rotation.x = -walkSwing * 0.7;
-      this.traveler.armR.rotation.x = walkSwing * 0.7;
-      this.traveler.body.position.y = Math.abs(Math.sin(this.elapsed * 8.5)) * 0.035;
-    } else {
-      this.traveler.legL.rotation.x = THREE.MathUtils.damp(this.traveler.legL.rotation.x, 0, 10, dt);
-      this.traveler.legR.rotation.x = THREE.MathUtils.damp(this.traveler.legR.rotation.x, 0, 10, dt);
-      this.traveler.armL.rotation.x = THREE.MathUtils.damp(this.traveler.armL.rotation.x, 0, 10, dt);
-      this.traveler.armR.rotation.x = THREE.MathUtils.damp(this.traveler.armR.rotation.x, 0, 10, dt);
-      this.traveler.body.position.y = THREE.MathUtils.damp(this.traveler.body.position.y, 0, 10, dt);
-    }
-
-    // Throttle HUD proximity checks to ~10Hz
+    // Throttle HUD proximity + collectible pickups to ~10Hz
     this.hudThrottleTimer += dt;
     if (this.hudThrottleTimer >= 0.1) {
       this.hudThrottleTimer = 0;
+
+      const picked = checkCollectiblePickups(
+        this.playerPos,
+        this.currentWorldId,
+        new Set(store.collectedIds),
+      );
+      if (picked.length > 0) {
+        const pickedIds = picked.map((p) => p.id);
+        this.collectibles.markCollected(pickedIds);
+        store.addCollectedIds(pickedIds, 25);
+        this.audio.playCollectChime();
+        if (picked[0].kind === 'butterfly') {
+          this.currentBuiltWorld.onAction?.('catch_burst', { x: picked[0].x, z: picked[0].z });
+        }
+
+        const updatedIds = useWorldStore.getState().collectedIds;
+        const worldProg = getWorldCollectionProgress(this.currentWorldId, updatedIds);
+        const completedWorld = worldProg.collected === worldProg.total;
+        const completedAll = hasUnlockedAllTreasuresGift(updatedIds);
+
+        if (completedAll) {
+          store.setCherryPartyHat(true);
+          store.setGiftUnlocked(true);
+          this.cherryCelebrateTimer = 1.8;
+          this.audio.playSurpriseSparkle();
+          this.triggerSaniaReaction('shocked', 4.0, true);
+          this.playSaniaAction('gasp', 1.6, () => {
+            this.playSaniaAction('cheer', 1.8);
+          });
+          this.presentNote({
+            id: 'all_collected',
+            title: 'Every Treasure Found!',
+            body: 'You discovered all 14/14 memories & butterflies — Cherry unlocked a special golden gift!',
+          });
+          if (this.giftTimeoutId !== null) clearTimeout(this.giftTimeoutId);
+          this.giftTimeoutId = window.setTimeout(() => {
+            this.giftTimeoutId = null;
+            if (!this.disposed) {
+              useWorldStore.getState().setGiftModalOpen(true);
+            }
+          }, 1100);
+        } else if (completedWorld) {
+          this.cherryCelebrateTimer = 1.2;
+          this.audio.playSurpriseSparkle();
+          this.triggerSaniaReaction('shocked', 3.4, true);
+          this.playSaniaAction('gasp', 1.5, () => {
+            this.playSaniaAction('cheer', 1.6);
+          });
+          this.presentNote({
+            id: `complete_${this.currentWorldId}`,
+            title: `${WORLD_META[this.currentWorldId].title} Complete!`,
+            body: `Found ${picked[0].label} — every ${WORLD_META[this.currentWorldId].objectiveLabel.toLowerCase()} collected!`,
+          });
+        } else {
+          this.triggerSaniaReaction('impressed', 2.8, false);
+          this.playSaniaAction('scoop', 0.5, () => {
+            this.playSaniaAction('gasp', 1.4);
+          });
+          this.presentNote({
+            id: `pick_${picked[0].id}`,
+            title: picked[0].kind === 'butterfly' ? 'Butterfly Caught!' : 'Keepsake Discovered!',
+            body: `${picked[0].label} (${worldProg.collected}/${worldProg.total}) — +25 pts`,
+          });
+        }
+      }
+
       const cherryDist = Math.hypot(
         this.playerPos.x - this.cherryPos.x,
         this.playerPos.z - this.cherryPos.z,
@@ -963,6 +1462,49 @@ export class WorldEngine {
 
   private updateCherryAI(dt: number): void {
     if (!this.currentBuiltWorld) return;
+
+    if (this.cherryMunchTimer > 0) {
+      this.cherryMunchTimer = Math.max(0, this.cherryMunchTimer - dt);
+    }
+    if (this.cherryCelebrateTimer > 0) {
+      this.cherryCelebrateTimer = Math.max(0, this.cherryCelebrateTimer - dt);
+    }
+
+    const storeState = useWorldStore.getState();
+    const hasHat = storeState.cherryPartyHat || this.currentWorldId === 'birthday';
+    const hasGoldenGift = storeState.giftUnlocked;
+    _cherryLook.set(this.playerPos.x, 1.1, this.playerPos.z);
+
+    // Handle active parabolic leap arc onto bed or hearth cushion
+    if (this.cherryJump) {
+      const j = this.cherryJump;
+      j.t = Math.min(1, j.t + dt / j.dur);
+      this.cherryPos.x = THREE.MathUtils.lerp(j.sx, j.ex, j.t);
+      this.cherryPos.z = THREE.MathUtils.lerp(j.sz, j.ez, j.t);
+      this.cherryPos.y = computeParabolicArc(j.t, j.sy, j.ey, 0.72);
+
+      const dx = j.ex - j.sx;
+      const dz = j.ez - j.sz;
+      if (Math.hypot(dx, dz) > 0.05) {
+        this.cherryYaw = Math.atan2(dx, dz);
+      }
+
+      this.cherry.root.position.set(this.cherryPos.x, this.cherryPos.y, this.cherryPos.z);
+      this.cherry.root.rotation.y = this.cherryYaw;
+      updateCherryRig(this.cherry, 'stretching', dt, this.elapsed, 2.0, undefined, hasHat, {
+        isMunching: false,
+        celebrateTimer: 0,
+        hasGoldenGift,
+      });
+
+      if (j.t >= 1) {
+        const onLand = j.onLand;
+        this.cherryJump = null;
+        onLand?.();
+      }
+      return;
+    }
+
     const distToPlayer = Math.hypot(
       this.playerPos.x - this.cherryPos.x,
       this.playerPos.z - this.cherryPos.z,
@@ -1018,7 +1560,7 @@ export class WorldEngine {
       const dist = Math.hypot(dx, dz);
 
       if (dist > 0.22) {
-        moveSpeed = this.cherryBehavior === 'chasing' ? 2.15 : 1.35;
+        moveSpeed = this.cherryBehavior === 'chasing' ? 2.15 : 1.45;
         const step = Math.min(dist, moveSpeed * dt);
         const nx = (dx / dist) * step;
         const nz = (dz / dist) * step;
@@ -1042,14 +1584,31 @@ export class WorldEngine {
         this.cherryBehavior = 'sitting';
         this.cherryTimer = 3.5;
         useWorldStore.getState().setCherryBehavior('sitting');
+        if (this.cherryArriveCallback) {
+          const cb = this.cherryArriveCallback;
+          this.cherryArriveCallback = null;
+          cb();
+        }
       }
     }
 
     this.cherry.root.position.set(this.cherryPos.x, this.cherryPos.y, this.cherryPos.z);
     this.cherry.root.rotation.y = this.cherryYaw;
 
-    _cherryLook.set(this.playerPos.x, 1.1, this.playerPos.z);
-    updateCherryRig(this.cherry, this.cherryBehavior, dt, this.elapsed, moveSpeed, _cherryLook);
+    updateCherryRig(
+      this.cherry,
+      this.cherryBehavior,
+      dt,
+      this.elapsed,
+      moveSpeed,
+      _cherryLook,
+      hasHat,
+      {
+        isMunching: this.cherryMunchTimer > 0,
+        celebrateTimer: this.cherryCelebrateTimer,
+        hasGoldenGift,
+      },
+    );
   }
 
   private updateCamera(dt: number): void {
@@ -1095,6 +1654,24 @@ export class WorldEngine {
         _camGoal.set(1.95, 1.75, -1.75);
         _lookGoal.set(1.95, 1.72, -4.5);
       }
+    } else if (this.reactionCameraTimer > 0) {
+      // Three-quarter front reaction shot so Sania's shocked / impressed face is clearly framed
+      const frontAngle = this.playerYaw + 0.52;
+      const faceDist = this.currentWorldId === 'birthday' && store.fireworksActive ? 2.25 : 1.95;
+      _camGoal.set(
+        this.playerPos.x + Math.sin(frontAngle) * faceDist,
+        this.currentWorldId === 'birthday' && store.fireworksActive ? 1.22 : 1.46,
+        this.playerPos.z + Math.cos(frontAngle) * faceDist,
+      );
+      if (this.currentWorldId === 'bedroom' || this.currentWorldId === 'cottage') {
+        _camGoal.x = THREE.MathUtils.clamp(_camGoal.x, -4.1, 4.1);
+        _camGoal.z = THREE.MathUtils.clamp(_camGoal.z, -3.4, 3.6);
+      }
+      _lookGoal.set(
+        this.playerPos.x,
+        this.currentWorldId === 'birthday' && store.fireworksActive ? 1.52 : 1.24,
+        this.playerPos.z,
+      );
     } else if (this.currentWorldId === 'birthday' && store.birthdayCakeStage === 'lit') {
       _camGoal.set(0.4, 2.05, 2.75);
       _lookGoal.set(0, 1.35, 0);
@@ -1102,7 +1679,8 @@ export class WorldEngine {
       this.computeGameplayCamera(_camGoal, _lookGoal);
     }
 
-    const dampFactor = 1 - Math.exp(-6.5 * dt);
+    const dampRate = this.reactionCameraTimer > 0 ? 15.0 : 6.5;
+    const dampFactor = 1 - Math.exp(-dampRate * dt);
     this.camera.position.lerp(_camGoal, dampFactor);
     _camTargetPos.copy(_lookGoal);
     this.camera.lookAt(_camTargetPos);
@@ -1136,9 +1714,13 @@ export class WorldEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     if (this.noteTimer !== null) clearTimeout(this.noteTimer);
+    if (this.wishTimeoutId !== null) clearTimeout(this.wishTimeoutId);
+    if (this.fireworksTimeoutId !== null) clearTimeout(this.fireworksTimeoutId);
+    if (this.giftTimeoutId !== null) clearTimeout(this.giftTimeoutId);
     this.resizeObserver.disconnect();
     this.unbindEvents();
     this.audio.dispose();
+    this.collectibles.dispose();
     if (this.currentBuiltWorld) {
       this.currentBuiltWorld.dispose();
     }

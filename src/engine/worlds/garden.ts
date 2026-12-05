@@ -230,6 +230,29 @@ export function buildGardenWorld(
     group.add(fHead, fStem);
   }
 
+  // Dynamic Blooming Flower Buds that open joyfully as Sania walks past them
+  const interactiveBuds: { mesh: THREE.Mesh; x: number; z: number; bloom: number }[] = [];
+  const budGeo = new THREE.DodecahedronGeometry(0.11, 0);
+  for (let i = 0; i < 20; i++) {
+    const t = (i / 19);
+    const z = 5.6 - t * 11.2;
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = Math.sin(t * Math.PI * 1.4) * 1.5 + side * (1.15 + (i % 3) * 0.45);
+    const bud = new THREE.Mesh(
+      budGeo,
+      new THREE.MeshStandardMaterial({
+        color: i % 3 === 0 ? 0xf7a8c4 : i % 3 === 1 ? 0xffe07d : 0xdcb8f5,
+        roughness: 0.55,
+      }),
+    );
+    bud.position.set(x, 0.24, z);
+    bud.scale.setScalar(0.45);
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.set(x, 0.12, z);
+    group.add(bud, stem);
+    interactiveBuds.push({ mesh: bud, x, z, bloom: 0.45 });
+  }
+
   // Animated Butterflies (3 pairs of fluttering wings)
   const butterflies: {
     root: THREE.Group;
@@ -281,6 +304,38 @@ export function buildGardenWorld(
     speed: 0.4 + (i % 5) * 0.12,
   }));
   group.add(pollenInst);
+
+  // Drifting Blossom Petals in the garden breeze + Catch Burst
+  const breezePetalCount = 36;
+  const breezePetalInst = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.085, 0.06),
+    new THREE.MeshBasicMaterial({ color: 0xffc6d6, side: THREE.DoubleSide }),
+    breezePetalCount,
+  );
+  breezePetalInst.frustumCulled = false;
+  const breezeSeeds = Array.from({ length: breezePetalCount }, (_, i) => ({
+    x: (((i * 41) % 180) / 10) - 9,
+    y: 0.6 + ((i * 17) % 32) / 10,
+    z: (((i * 67) % 180) / 10) - 9,
+    speed: 0.55 + (i % 4) * 0.14,
+  }));
+  group.add(breezePetalInst);
+
+  const catchBurstCount = 24;
+  const catchBurstInst = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.045, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffe494 }),
+    catchBurstCount,
+  );
+  catchBurstInst.frustumCulled = false;
+  catchBurstInst.visible = false;
+  const catchBurstOrigin = new THREE.Vector3();
+  const catchBurstDirs = Array.from({ length: catchBurstCount }, (_, i) => {
+    const a = (i / catchBurstCount) * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(a) * 1.4, 0.9 + (i % 3) * 0.45, Math.sin(a) * 1.4);
+  });
+  let catchBurstTimer = -1;
+  group.add(catchBurstInst);
 
   // Interaction proxies
   const benchProxy = new THREE.Mesh(
@@ -351,10 +406,35 @@ export function buildGardenWorld(
       { x: -2.2, z: 2.0 },
       { x: 2.5, z: -2.4 },
     ],
-    update: (_dt: number, elapsed: number) => {
+    onAction: (action: string, payload?: unknown) => {
+      if (action === 'bloom_near' && payload && typeof payload === 'object') {
+        const p = payload as { x: number; z: number };
+        for (let i = 0; i < interactiveBuds.length; i++) {
+          const b = interactiveBuds[i];
+          if (Math.hypot(p.x - b.x, p.z - b.z) < 2.2) {
+            b.bloom = 1.28;
+          }
+        }
+      } else if (action === 'catch_burst' && payload && typeof payload === 'object') {
+        const p = payload as { x: number; z: number };
+        catchBurstOrigin.set(p.x, 1.0, p.z);
+        catchBurstTimer = 0;
+        catchBurstInst.visible = true;
+      }
+    },
+    update: (dt: number, elapsed: number) => {
       // Gentle tree sway in breeze
       for (let i = 0; i < animatedTrees.length; i++) {
         animatedTrees[i].rotation.z = Math.sin(elapsed * 0.9 + i * 1.4) * 0.018;
+      }
+
+      // Smoothly open bloomed flowers
+      for (let i = 0; i < interactiveBuds.length; i++) {
+        const b = interactiveBuds[i];
+        const cur = b.mesh.scale.x;
+        const next = THREE.MathUtils.damp(cur, b.bloom, 5, dt);
+        b.mesh.scale.setScalar(next);
+        b.mesh.rotation.y = elapsed * 0.6 + i;
       }
 
       // Butterfly flight paths
@@ -382,10 +462,51 @@ export function buildGardenWorld(
           p.z + Math.cos(elapsed * p.speed + i) * 0.4,
         );
         dummy.scale.setScalar(1);
+        dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         pollenInst.setMatrixAt(i, dummy.matrix);
       }
       pollenInst.instanceMatrix.needsUpdate = true;
+
+      // Drifting blossom petals in the breeze
+      for (let i = 0; i < breezePetalCount; i++) {
+        const bp = breezeSeeds[i];
+        const yLoop = 3.8 - ((elapsed * bp.speed + i * 0.7) % 3.6);
+        dummy.position.set(
+          bp.x + Math.sin(elapsed * 0.8 + i) * 1.2,
+          yLoop,
+          bp.z + Math.cos(elapsed * 0.6 + i) * 1.0,
+        );
+        dummy.rotation.set(elapsed * 1.5 + i, elapsed * 1.2, Math.sin(elapsed + i) * 0.6);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        breezePetalInst.setMatrixAt(i, dummy.matrix);
+      }
+      breezePetalInst.instanceMatrix.needsUpdate = true;
+
+      // Butterfly catch spark burst
+      if (catchBurstTimer >= 0) {
+        catchBurstTimer += dt;
+        const prog = catchBurstTimer / 1.1;
+        const fade = Math.max(0, 1 - prog);
+        for (let i = 0; i < catchBurstCount; i++) {
+          const d = catchBurstDirs[i];
+          dummy.position.set(
+            catchBurstOrigin.x + d.x * prog,
+            catchBurstOrigin.y + d.y * prog - 0.5 * prog * prog,
+            catchBurstOrigin.z + d.z * prog,
+          );
+          dummy.scale.setScalar(fade * 1.25);
+          dummy.rotation.set(elapsed * 4, elapsed * 3 + i, 0);
+          dummy.updateMatrix();
+          catchBurstInst.setMatrixAt(i, dummy.matrix);
+        }
+        catchBurstInst.instanceMatrix.needsUpdate = true;
+        if (catchBurstTimer >= 1.1) {
+          catchBurstTimer = -1;
+          catchBurstInst.visible = false;
+        }
+      }
     },
     dispose: () => {
       disposeGroupResources(group);

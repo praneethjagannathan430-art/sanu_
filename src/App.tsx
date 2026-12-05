@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { CreatorWishModal } from './components/CreatorWishModal';
 import { IntroOverlay } from './components/IntroOverlay';
 import { WorldHud } from './components/WorldHud';
 import { WorldEngine } from './engine/WorldEngine';
+import { submitBirthdayWish } from './services/wishService';
 import { useWorldStore } from './state/useWorldStore';
 
 export default function App() {
@@ -12,6 +14,9 @@ export default function App() {
   const fadeOpacity = useWorldStore((s) => s.fadeOpacity);
   const loadingProgress = useWorldStore((s) => s.loadingProgress);
   const webglError = useWorldStore((s) => s.webglError);
+  const creatorWishesOpen = useWorldStore((s) => s.creatorWishesOpen);
+  const setCreatorWishesOpen = useWorldStore((s) => s.setCreatorWishesOpen);
+  const setWishModalOpen = useWorldStore((s) => s.setWishModalOpen);
 
   useEffect(() => {
     const el = canvasMountRef.current;
@@ -28,6 +33,14 @@ export default function App() {
       // Error state handled inside WorldEngine / store
     }
   }, []);
+
+  const handleSubmitWish = (wishText: string) => {
+    setWishModalOpen(false);
+    const collectedCount = useWorldStore.getState().collectedIds.length;
+    // Save quietly to Firestore without interrupting Sania's birthday moment
+    void submitBirthdayWish(wishText, collectedCount).catch(() => {});
+    engineRef.current?.makeBirthdayWish();
+  };
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#16151c]">
@@ -83,11 +96,21 @@ export default function App() {
       <WorldHud
         onSelectWorld={(w) => engineRef.current?.transitionToWorld(w)}
         onInteract={() => engineRef.current?.triggerPrimaryInteraction()}
-        onMakeWish={() => engineRef.current?.makeBirthdayWish()}
+        onMakeWish={() => engineRef.current?.openWishModal()}
+        onSubmitWish={handleSubmitWish}
+        onCelebrateGift={() => engineRef.current?.celebrateGiftReward()}
+        onLaunchFireworks={() => engineRef.current?.launchFireworks()}
+        onInspectFace={() => engineRef.current?.inspectSaniaReaction('shocked')}
         onToggleMute={() => engineRef.current?.toggleMute()}
         onVolumeChange={(v) => engineRef.current?.setVolume(v)}
         onRestart={() => engineRef.current?.restartExperience()}
         onJoystickMove={(x, y) => engineRef.current?.setJoystick(x, y)}
+      />
+
+      {/* Discreet Creator-Only Wish Viewer (via ?wishes=creator or Ctrl+Shift+M) */}
+      <CreatorWishModal
+        open={creatorWishesOpen}
+        onClose={() => setCreatorWishesOpen(false)}
       />
 
       {/* Smooth Scene Transition Curtain */}

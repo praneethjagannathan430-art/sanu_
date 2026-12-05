@@ -1,0 +1,38 @@
+{
+  "entities": {
+    "BirthdayWish": {
+      "title": "BirthdayWish",
+      "description": "A private birthday wish typed by Sania when making her cake wish.",
+      "type": "object",
+      "properties": {
+        "wishText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The wish text Sania wrote before blowing out the candles."
+        },
+        "worldId": {
+          "type": "string",
+          "enum": ["birthday"],
+          "description": "The world identifier where the wish was submitted."
+        },
+        "collectedCount": {
+          "type": "integer",
+          "description": "How many keepsakes and butterflies were collected at wish time."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of when the wish was submitted."
+        }
+      },
+      "required": ["wishText", "worldId", "collectedCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/BirthdayWish" },
+      "description": "Secret birthday wishes written by Sania; publicly creatable with strict schema validation and readable/deletable only by the verified creator."
+    }
+  }
+}

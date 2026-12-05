@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  checkCollectiblePickups,
+  computeParabolicArc,
+  easeOutBack,
+  getTotalCollectionProgress,
+  getWorldCollectionProgress,
+  WORLD_COLLECTIBLES,
+} from './gameplay';
+
+test('checkCollectiblePickups detects uncollected items in range of player in matching world', () => {
+  const picked = checkCollectiblePickups({ x: -3.1, z: -2.7 }, 'bedroom', new Set());
+  assert.equal(picked.length, 1);
+  assert.equal(picked[0].id, 'bed_k1');
+
+  // Already collected item should not fire again
+  const repeat = checkCollectiblePickups({ x: -3.1, z: -2.7 }, 'bedroom', new Set(['bed_k1']));
+  assert.equal(repeat.length, 0);
+
+  // Item from another world should not fire
+  const wrongWorld = checkCollectiblePickups({ x: -3.1, z: -2.7 }, 'cottage', new Set());
+  assert.equal(wrongWorld.length, 0);
+});
+
+test('collection progress tracks per-world and total progress accurately', () => {
+  const gar = getWorldCollectionProgress('garden', ['gar_b1', 'gar_b3', 'bed_k1']);
+  assert.equal(gar.collected, 2);
+  assert.equal(gar.total, 5);
+
+  const total = getTotalCollectionProgress(['gar_b1', 'gar_b3', 'bed_k1']);
+  assert.equal(total.collected, 3);
+  assert.equal(total.total, WORLD_COLLECTIBLES.length);
+});
+
+test('computeParabolicArc and easeOutBack produce smooth leap peaks and overshoot', () => {
+  assert.equal(computeParabolicArc(0, 0, 0.64, 0.7), 0);
+  assert.equal(computeParabolicArc(1, 0, 0.64, 0.7), 0.64);
+  const mid = computeParabolicArc(0.5, 0, 0.64, 0.7);
+  assert.ok(mid > 1.0 && mid < 1.05);
+
+  assert.equal(easeOutBack(0), 0);
+  assert.equal(easeOutBack(1), 1);
+  assert.ok(easeOutBack(0.65) > 1.0);
+});

@@ -310,12 +310,24 @@ export function buildBedroomWorld(
   lampBulb.position.set(0, 1.04, 0);
   nightstand.add(standBody, lampBase, lampShade, lampBulb);
 
-  // Ceramic mug + tiny books on nightstand
+  // Ceramic mug + rising warm steam wisps + tiny books on nightstand
   const mug = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.055, 0.11, 12),
     new THREE.MeshStandardMaterial({ color: 0xe79b7c, roughness: 0.4 }),
   );
   mug.position.set(-0.22, 0.775, 0.18);
+  const mugSteam: THREE.Mesh[] = [];
+  const mugSteamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3e6,
+    transparent: true,
+    opacity: 0.42,
+  });
+  for (let i = 0; i < 3; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), mugSteamMat);
+    puff.position.set(-0.22, 0.88 + i * 0.08, 0.18);
+    nightstand.add(puff);
+    mugSteam.push(puff);
+  }
   const book1 = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, 0.04, 0.18),
     new THREE.MeshStandardMaterial({ color: 0x708b75, roughness: 0.8 }),
@@ -364,7 +376,81 @@ export function buildBedroomWorld(
   }
   pottedPlant.add(pot);
   shelfGroup.add(pottedPlant);
+
+  // Cozy Record Player on top of Bookshelf
+  const recordPlayer = new THREE.Group();
+  recordPlayer.position.set(0.05, 1.85, -0.25);
+  const rpBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.1, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x8f6344, roughness: 0.55 }),
+  );
+  rpBox.position.y = 0.05;
+  const vinylDisc = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, 0.014, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1c1b22, roughness: 0.28, metalness: 0.3 }),
+  );
+  vinylDisc.position.set(-0.02, 0.108, 0);
+  const vinylLabel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.045, 0.016, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe69f78, roughness: 0.4 }),
+  );
+  vinylLabel.position.set(-0.02, 0.109, 0);
+  const toneArm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.015, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0xd8c39e, metalness: 0.7, roughness: 0.3 }),
+  );
+  toneArm.position.set(0.14, 0.12, -0.04);
+  toneArm.rotation.y = 0.35;
+  const noteOrbs: THREE.Mesh[] = [];
+  const noteMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
+  for (let i = 0; i < 4; i++) {
+    const n = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), noteMat);
+    n.visible = false;
+    recordPlayer.add(n);
+    noteOrbs.push(n);
+  }
+  recordPlayer.add(rpBox, vinylDisc, vinylLabel, toneArm);
+  shelfGroup.add(recordPlayer);
   group.add(shelfGroup);
+
+  // Cherry's Treat Jar & Ceramic Food Bowl near the window cushion
+  const treatGroup = new THREE.Group();
+  treatGroup.position.set(-2.75, 0, -2.55);
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.14, 0.07, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf4b698, roughness: 0.35 }),
+  );
+  bowl.position.set(0.28, 0.035, 0.12);
+  const jarBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.12, 0.24, 14),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffeedb,
+      roughness: 0.15,
+      transparent: true,
+      opacity: 0.78,
+    }),
+  );
+  jarBody.position.set(0, 0.12, 0);
+  const jarLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.125, 0.05, 14),
+    new THREE.MeshStandardMaterial({ color: 0xc97b5d, roughness: 0.5 }),
+  );
+  jarLid.position.set(0, 0.26, 0);
+  const flyingTreats: THREE.Mesh[] = [];
+  const treatStarMat = new THREE.MeshStandardMaterial({
+    color: 0xffcf70,
+    emissive: 0xffaa44,
+    emissiveIntensity: 0.4,
+    roughness: 0.4,
+  });
+  for (let i = 0; i < 3; i++) {
+    const tr = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), treatStarMat);
+    tr.visible = false;
+    treatGroup.add(tr);
+    flyingTreats.push(tr);
+  }
+  treatGroup.add(bowl, jarBody, jarLid);
+  group.add(treatGroup);
 
   // Framed Art on back-right wall
   const artFrame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.06), trimMat);
@@ -398,7 +484,24 @@ export function buildBedroomWorld(
   booksProxy.position.set(2.55, 0.7, -2.55);
   booksProxy.userData = { interactId: 'books' };
 
-  group.add(windowProxy, bedProxy, booksProxy);
+  const treatProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 0.75, 0.75),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  treatProxy.position.set(-2.65, 0.35, -2.5);
+  treatProxy.userData = { interactId: 'treat_jar' };
+
+  const recordProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 1.6, 1.3),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  recordProxy.position.set(-4.0, 1.25, -0.4);
+  recordProxy.userData = { interactId: 'record_player' };
+
+  group.add(windowProxy, bedProxy, booksProxy, treatProxy, recordProxy);
+
+  let recordSpinning = false;
+  let treatAnimTimer = -1;
 
   return {
     group,
@@ -439,8 +542,26 @@ export function buildBedroomWorld(
         z: -2.4,
         radius: 1.6,
       },
+      {
+        id: 'treat_jar',
+        label: 'Cherry Treat Jar',
+        actionHint: 'Give Cherry a tasty treat',
+        x: -2.65,
+        y: 0.4,
+        z: -2.5,
+        radius: 1.65,
+      },
+      {
+        id: 'record_player',
+        label: 'Cozy Music Box',
+        actionHint: 'Spin the cozy record',
+        x: -3.3,
+        y: 1.4,
+        z: -0.4,
+        radius: 1.75,
+      },
     ],
-    clickTargets: [windowProxy, bedProxy, booksProxy],
+    clickTargets: [windowProxy, bedProxy, booksProxy, treatProxy, recordProxy],
     cherryTargets: [
       { x: -1.45, z: -2.55 },
       { x: -0.3, z: -1.1 },
@@ -448,6 +569,20 @@ export function buildBedroomWorld(
       { x: -1.8, z: 0.8 },
     ],
     bedTarget: { x: 2.25, y: 0.64, z: 0.1 },
+    onAction: (action: string) => {
+      if (action === 'toggle_record') {
+        recordSpinning = !recordSpinning;
+        toneArm.rotation.y = recordSpinning ? 0.68 : 0.35;
+        noteOrbs.forEach((n) => {
+          n.visible = recordSpinning;
+        });
+      } else if (action === 'give_treat') {
+        treatAnimTimer = 0;
+        flyingTreats.forEach((tr) => {
+          tr.visible = true;
+        });
+      }
+    },
     update: (dt: number, elapsed: number) => {
       // Animate rain outside window
       for (let i = 0; i < rainCount; i++) {
@@ -469,10 +604,63 @@ export function buildBedroomWorld(
       textures.raindropGlass.offset.y = (elapsed * 0.14) % 1;
 
       // Gentle curtain & tree breeze
-      curtainL.rotation.z = Math.sin(elapsed * 1.1) * 0.03;
-      curtainR.rotation.z = Math.cos(elapsed * 1.0) * 0.03;
+      curtainL.rotation.z = Math.sin(elapsed * 1.1) * 0.035;
+      curtainR.rotation.z = Math.cos(elapsed * 1.0) * 0.035;
       for (let i = 0; i < extTrees.length; i++) {
         extTrees[i].rotation.z = Math.sin(elapsed * 1.3 + i) * 0.025;
+      }
+
+      // Continuous cozy mug steam wisps
+      for (let i = 0; i < mugSteam.length; i++) {
+        const phase = (elapsed * 0.45 + i * 0.33) % 1;
+        mugSteam[i].position.set(
+          -0.22 + Math.sin(elapsed * 2.2 + i) * 0.025,
+          0.85 + phase * 0.28,
+          0.18 + Math.cos(elapsed * 1.8 + i) * 0.02,
+        );
+        mugSteam[i].scale.setScalar((1 - phase * 0.4) * (0.7 + phase * 0.8));
+      }
+
+      if (recordSpinning) {
+        vinylDisc.rotation.y += dt * 3.4;
+        vinylLabel.rotation.y += dt * 3.4;
+        for (let i = 0; i < noteOrbs.length; i++) {
+          const phase = (elapsed * 0.65 + i * 0.25) % 1;
+          noteOrbs[i].position.set(
+            Math.cos(elapsed * 2.4 + i * 1.6) * 0.16,
+            0.18 + phase * 0.68,
+            Math.sin(elapsed * 2.4 + i * 1.6) * 0.16,
+          );
+          noteOrbs[i].rotation.y = elapsed * 3 + i;
+          noteOrbs[i].scale.setScalar(Math.sin(phase * Math.PI) * 1.15);
+        }
+      }
+
+      // Jar lid pop + arcing golden treats into Cherry's bowl
+      if (treatAnimTimer >= 0) {
+        treatAnimTimer += dt;
+        const lidOpen = Math.sin(Math.min(1, treatAnimTimer / 1.4) * Math.PI);
+        jarLid.position.y = 0.26 + lidOpen * 0.18;
+        jarLid.rotation.z = lidOpen * 0.45;
+        for (let i = 0; i < flyingTreats.length; i++) {
+          const tr = flyingTreats[i];
+          const t = Math.max(0, Math.min(1, (treatAnimTimer - i * 0.14) / 0.85));
+          tr.position.set(
+            THREE.MathUtils.lerp(0, 0.26 + (i - 1) * 0.04, t),
+            THREE.MathUtils.lerp(0.24, 0.075, t) + Math.sin(t * Math.PI) * 0.34,
+            THREE.MathUtils.lerp(0, 0.12 + (i % 2) * 0.03, t),
+          );
+          tr.rotation.x = elapsed * 6 + i;
+          tr.rotation.y = elapsed * 5 + i;
+        }
+        if (treatAnimTimer > 2.6) {
+          treatAnimTimer = -1;
+          jarLid.position.y = 0.26;
+          jarLid.rotation.z = 0;
+          flyingTreats.forEach((tr) => {
+            tr.visible = false;
+          });
+        }
       }
 
       // Soft warm lamp flicker

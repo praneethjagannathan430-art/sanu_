@@ -376,13 +376,120 @@ export function buildBirthdayWorld(
   cakeProxy.userData = { interactId: 'cake' };
   group.add(cakeProxy);
 
+  // Decorative Party Sparkler / Firework Stand near the table
+  const sparklerStand = new THREE.Group();
+  sparklerStand.position.set(2.35, 0, -2.0);
+  const standPedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.3, 0.72, 12),
+    postMat,
+  );
+  standPedestal.position.y = 0.36;
+  standPedestal.castShadow = true;
+  const fireworkBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.28, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xe6888e, roughness: 0.45 }),
+  );
+  fireworkBox.position.y = 0.86;
+  const ribbonGold = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.35, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.3 }),
+  );
+  ribbonGold.position.set(-0.08, 1.05, 0);
+  const ribbonGold2 = ribbonGold.clone();
+  ribbonGold2.position.set(0.08, 1.08, 0.05);
+  sparklerStand.add(standPedestal, fireworkBox, ribbonGold, ribbonGold2);
+  group.add(sparklerStand);
+
+  const fireworksProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.55, 1.3, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  fireworksProxy.position.set(2.35, 0.7, -2.0);
+  fireworksProxy.userData = { interactId: 'fireworks_stand' };
+  group.add(fireworksProxy);
+
+  // Sunset Sky Fireworks Show (5 colorful shells with rising rocket streak -> starburst!)
+  const shellColors = [0xffa6c4, 0xffe28a, 0x9fe0ff, 0xff9e7d, 0xd8b8ff];
+  const starsPerShell = 32;
+  interface FireworkBurst {
+    inst: THREE.InstancedMesh;
+    rocket: THREE.Mesh;
+    start: THREE.Vector3;
+    center: THREE.Vector3;
+    dirs: THREE.Vector3[];
+    delay: number;
+    timer: number;
+    launched: boolean;
+  }
+  const centers = [
+    new THREE.Vector3(-2.6, 3.35, -3.8),
+    new THREE.Vector3(2.4, 3.65, 6.0),
+    new THREE.Vector3(-1.8, 3.45, 6.4),
+    new THREE.Vector3(2.8, 3.5, -4.0),
+    new THREE.Vector3(0.1, 3.9, 6.6),
+  ];
+  const fireworkBursts: FireworkBurst[] = shellColors.map((col, idx) => {
+    const inst = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.125, 0),
+      new THREE.MeshBasicMaterial({ color: col }),
+      starsPerShell,
+    );
+    inst.frustumCulled = false;
+    inst.visible = false;
+    group.add(inst);
+
+    const rocket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.05, 0.28, 8),
+      new THREE.MeshBasicMaterial({ color: col }),
+    );
+    rocket.visible = false;
+    group.add(rocket);
+
+    const dirs: THREE.Vector3[] = [];
+    for (let s = 0; s < starsPerShell; s++) {
+      const phi = Math.acos(1 - (2 * (s + 0.5)) / starsPerShell);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * s;
+      dirs.push(
+        new THREE.Vector3(
+          Math.sin(phi) * Math.cos(theta),
+          Math.cos(phi) * 0.85 + 0.14,
+          Math.sin(phi) * Math.sin(theta),
+        ).multiplyScalar(2.1 + (s % 3) * 0.65),
+      );
+    }
+    const c = centers[idx % centers.length];
+    return {
+      inst,
+      rocket,
+      start: new THREE.Vector3(c.x * 0.85, 0.4, c.z),
+      center: c,
+      dirs,
+      delay: idx * 0.24,
+      timer: 0,
+      launched: false,
+    };
+  });
+  let fireworksTimer = -1;
+  let candleCascadeTimer = -1;
+
+  const triggerFireworks = () => {
+    fireworksTimer = 0;
+    for (let i = 0; i < fireworkBursts.length; i++) {
+      const b = fireworkBursts[i];
+      b.launched = false;
+      b.timer = 0;
+      b.inst.visible = false;
+      b.rocket.visible = false;
+    }
+  };
+
   return {
     group,
     background,
     fog,
     bounds: { minX: -8.8, maxX: 8.8, minZ: -8.8, maxZ: 8.8 },
     boxes: [],
-    circles: [...circles, { x: 0, z: 0, radius: 1.35 }],
+    circles: [...circles, { x: 0, z: 0, radius: 1.35 }, { x: 2.35, z: -2.0, radius: 0.45 }],
     interactables: [
       {
         id: 'cake',
@@ -393,8 +500,17 @@ export function buildBirthdayWorld(
         z: 0,
         radius: 3.5,
       },
+      {
+        id: 'fireworks_stand',
+        label: 'Sunset Fireworks Box',
+        actionHint: 'Launch sunset sky fireworks',
+        x: 2.35,
+        y: 0.9,
+        z: -2.0,
+        radius: 1.9,
+      },
     ],
-    clickTargets: [cakeProxy],
+    clickTargets: [cakeProxy, fireworksProxy],
     cherryTargets: [
       { x: 1.4, z: 1.2 },
       { x: -1.4, z: 1.1 },
@@ -403,13 +519,15 @@ export function buildBirthdayWorld(
     onAction: (action: string) => {
       if (action === 'light_candles') {
         candlesLit = true;
+        candleCascadeTimer = 0;
         wishActive = false;
         candleFlames.forEach((f) => {
-          f.visible = true;
+          f.visible = false;
         });
-        candleLight.intensity = 2.6;
+        candleLight.intensity = 0.8;
       } else if (action === 'make_wish') {
         candlesLit = false;
+        candleCascadeTimer = -1;
         wishActive = true;
         wishTimer = 0;
         wishInst.visible = true;
@@ -422,8 +540,12 @@ export function buildBirthdayWorld(
           wishParticles[i].y = 1.52;
           wishParticles[i].z = (Math.random() - 0.5) * 0.25;
         }
+        triggerFireworks();
+      } else if (action === 'fireworks') {
+        triggerFireworks();
       } else if (action === 'reset_cake') {
         candlesLit = false;
+        candleCascadeTimer = -1;
         wishActive = false;
         wishInst.visible = false;
         candleFlames.forEach((f) => {
@@ -433,8 +555,17 @@ export function buildBirthdayWorld(
       }
     },
     update: (dt: number, elapsed: number) => {
-      // Candle flame flicker
+      // Cascading 1-by-1 candle ignition + flame flicker
       if (candlesLit) {
+        if (candleCascadeTimer >= 0) {
+          candleCascadeTimer += dt;
+          for (let i = 0; i < candleFlames.length; i++) {
+            if (candleCascadeTimer >= i * 0.12) {
+              candleFlames[i].visible = true;
+            }
+          }
+          if (candleCascadeTimer > 0.7) candleCascadeTimer = -1;
+        }
         candleLight.intensity = 2.4 + Math.sin(elapsed * 9) * 0.35;
         for (let i = 0; i < candleFlames.length; i++) {
           candleFlames[i].scale.y = 0.9 + Math.sin(elapsed * 11 + i) * 0.22;
@@ -491,6 +622,60 @@ export function buildBirthdayWorld(
         if (fade <= 0) {
           wishActive = false;
           wishInst.visible = false;
+        }
+      }
+
+      // Sunset Sky Fireworks Show: rising rocket streak -> starburst bloom!
+      if (fireworksTimer >= 0) {
+        fireworksTimer += dt;
+        let anyActive = false;
+        const riseDur = 0.48;
+        const burstDur = 2.4;
+        for (let bIdx = 0; bIdx < fireworkBursts.length; bIdx++) {
+          const b = fireworkBursts[bIdx];
+          if (fireworksTimer < b.delay) {
+            anyActive = true;
+            continue;
+          }
+          b.timer += dt;
+          if (b.timer < riseDur) {
+            anyActive = true;
+            const rt = b.timer / riseDur;
+            b.rocket.visible = true;
+            b.rocket.position.lerpVectors(b.start, b.center, rt);
+            b.rocket.scale.y = 0.8 + (1 - rt) * 0.8;
+            continue;
+          }
+          b.rocket.visible = false;
+          if (!b.launched) {
+            b.launched = true;
+            b.inst.visible = true;
+          }
+          const burstT = b.timer - riseDur;
+          if (burstT < burstDur) {
+            anyActive = true;
+            const prog = burstT / burstDur;
+            const fade = Math.max(0, 1 - prog * prog);
+            const drop = 0.55 * burstT * burstT;
+            for (let s = 0; s < starsPerShell; s++) {
+              const dir = b.dirs[s];
+              dummy.position.set(
+                b.center.x + dir.x * prog * 1.35,
+                b.center.y + dir.y * prog * 1.35 - drop,
+                b.center.z + dir.z * prog * 1.35,
+              );
+              dummy.scale.setScalar(fade * 1.4);
+              dummy.rotation.y = elapsed * 4 + s;
+              dummy.updateMatrix();
+              b.inst.setMatrixAt(s, dummy.matrix);
+            }
+            b.inst.instanceMatrix.needsUpdate = true;
+          } else {
+            b.inst.visible = false;
+          }
+        }
+        if (!anyActive) {
+          fireworksTimer = -1;
         }
       }
     },

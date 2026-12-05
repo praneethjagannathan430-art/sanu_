@@ -13,6 +13,19 @@ export type CherryBehavior =
   | 'petted'
   | 'chasing';
 
+export type SaniaExpression = 'calm' | 'happy' | 'shocked' | 'impressed';
+
+export type SaniaAction =
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'pet'
+  | 'gasp'
+  | 'cheer'
+  | 'blow_wish'
+  | 'scoop'
+  | 'pour';
+
 export type BirthdayCakeStage = 'unlit' | 'lit' | 'wished';
 
 export interface Vec2 {
@@ -50,6 +63,17 @@ export interface InteractableInfo {
   radius: number;
 }
 
+export interface CollectibleItem {
+  id: string;
+  worldId: WorldId;
+  kind: 'keepsake' | 'butterfly';
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  label: string;
+}
+
 export interface StoryNote {
   id: string;
   title: string;
@@ -61,6 +85,7 @@ export interface WorldMeta {
   order: number;
   title: string;
   subtitle: string;
+  objectiveLabel: string;
   spawn: { x: number; z: number; yaw: number };
   cherrySpawn: { x: number; z: number; behavior: CherryBehavior };
 }

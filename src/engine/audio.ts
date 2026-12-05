@@ -329,6 +329,83 @@ export class WorldAudioEngine {
     osc.stop(now + 0.38);
   }
 
+  playCollectChime(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const notes = [587.33, 739.99, 880.0];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime + idx * 0.065;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.065, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    });
+  }
+
+  playSurpriseSparkle(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const notes = [659.25, 783.99, 987.77, 1318.51];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    });
+  }
+
+  playFireworkPop(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Soft warm whoosh-pop + twinkling bells
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    const bells = [880, 1174.66, 1396.91];
+    bells.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + 0.08 + idx * 0.07;
+      const bOsc = this.ctx.createOscillator();
+      const bGain = this.ctx.createGain();
+      bOsc.type = 'sine';
+      bOsc.frequency.value = f;
+      bGain.gain.setValueAtTime(0.001, t);
+      bGain.gain.linearRampToValueAtTime(0.045, t + 0.02);
+      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      bOsc.connect(bGain);
+      bGain.connect(this.masterGain);
+      bOsc.start(t);
+      bOsc.stop(t + 0.45);
+    });
+  }
+
   dispose(): void {
     this.clearTimers();
     if (this.ctx) {

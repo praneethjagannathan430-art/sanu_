@@ -207,6 +207,52 @@ export function buildCottageWorld(
   }
   group.add(fpGroup);
 
+  // Hanging Fairy Jars pivoted from ceiling beams (sway gently & light up in a cascading wave!)
+  const fairyJarMaterials: THREE.MeshStandardMaterial[] = [];
+  const fairyJarPivots: THREE.Group[] = [];
+  const fairyJarCoords: [number, number][] = [
+    [-2.4, -0.95],
+    [-0.5, -0.95],
+    [1.6, -0.95],
+    [-1.4, 0.9],
+    [1.2, 0.9],
+  ];
+  for (const [jx, jz] of fairyJarCoords) {
+    const pivot = new THREE.Group();
+    pivot.position.set(jx, 3.64, jz);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.72, 6), timberMat);
+    cord.position.y = -0.36;
+    const jarMat = new THREE.MeshStandardMaterial({
+      color: 0xffebc2,
+      emissive: 0xffaa4d,
+      emissiveIntensity: 0.25,
+      roughness: 0.25,
+    });
+    const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 10), jarMat);
+    jar.position.y = -0.78;
+    pivot.add(cord, jar);
+    group.add(pivot);
+    fairyJarMaterials.push(jarMat);
+    fairyJarPivots.push(pivot);
+  }
+
+  // Rising Golden Hearth Embers (triggered by stoking hearth)
+  const emberCount = 28;
+  const emberInst = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.032, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffcf70 }),
+    emberCount,
+  );
+  emberInst.frustumCulled = false;
+  emberInst.visible = false;
+  const embers = Array.from({ length: emberCount }, (_, i) => ({
+    x: -2.35 + ((i % 5) - 2) * 0.14,
+    y: 0.45,
+    z: -3.2 + ((i % 3) - 1) * 0.12,
+    vy: 0.8 + (i % 4) * 0.35,
+  }));
+  group.add(emberInst);
+
   // Cherry's favorite cushioned hearth-side bed
   const catBed = new THREE.Group();
   catBed.position.set(-1.05, 0, -1.75);
@@ -250,7 +296,26 @@ export function buildCottageWorld(
     new THREE.MeshStandardMaterial({ color: 0xf7efe4, roughness: 0.4 }),
   );
   teacup.position.set(-0.14, 0.57, 0.08);
-  teaTable.add(tblTop, tblLeg, teapot, teacup);
+  const teaPourStream = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8),
+    new THREE.MeshBasicMaterial({ color: 0xe6a15c, transparent: true, opacity: 0.85 }),
+  );
+  teaPourStream.position.set(-0.13, 0.69, 0.07);
+  teaPourStream.visible = false;
+  const steamGroup = new THREE.Group();
+  steamGroup.position.set(-0.14, 0.64, 0.08);
+  steamGroup.visible = false;
+  const steamPuffs: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.04, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff8f0, transparent: true, opacity: 0.45 }),
+    );
+    puff.position.set((i % 2 === 0 ? -1 : 1) * 0.02, i * 0.11, 0);
+    steamGroup.add(puff);
+    steamPuffs.push(puff);
+  }
+  teaTable.add(tblTop, tblLeg, teapot, teacup, teaPourStream, steamGroup);
   group.add(teaTable);
 
   // Wooden Shelves on Right Wall with Jars & Books
@@ -294,7 +359,27 @@ export function buildCottageWorld(
   shelfProxy.position.set(4.1, 1.1, -0.4);
   shelfProxy.userData = { interactId: 'shelves' };
 
-  group.add(chairProxy, winProxy, shelfProxy);
+  const fireplaceProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 1.5, 1.1),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  fireplaceProxy.position.set(-2.35, 0.75, -3.25);
+  fireplaceProxy.userData = { interactId: 'fireplace' };
+
+  const teaProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 0.85, 12),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  teaProxy.position.set(-1.25, 0.45, 0.65);
+  teaProxy.userData = { interactId: 'tea_kettle' };
+
+  group.add(chairProxy, winProxy, shelfProxy, fireplaceProxy, teaProxy);
+
+  const emberDummy = new THREE.Object3D();
+  let hearthBoost = 0;
+  let fairyLitTimer = -1;
+  let teaBrewingTimer = 0;
+  let teaPourElapsed = -1;
 
   return {
     group,
@@ -337,8 +422,26 @@ export function buildCottageWorld(
         z: -0.4,
         radius: 1.7,
       },
+      {
+        id: 'fireplace',
+        label: 'Stone Hearth',
+        actionHint: 'Stoke hearth & light fairy jars',
+        x: -2.35,
+        y: 0.75,
+        z: -2.35,
+        radius: 1.95,
+      },
+      {
+        id: 'tea_kettle',
+        label: 'Warm Teapot',
+        actionHint: 'Brew a cozy cup of tea',
+        x: -1.25,
+        y: 0.7,
+        z: 1.25,
+        radius: 1.65,
+      },
     ],
-    clickTargets: [chairProxy, winProxy, shelfProxy],
+    clickTargets: [chairProxy, winProxy, shelfProxy, fireplaceProxy, teaProxy],
     cherryTargets: [
       { x: -1.05, z: -1.75 },
       { x: 0.9, z: -0.5 },
@@ -346,13 +449,96 @@ export function buildCottageWorld(
       { x: -1.9, z: 1.8 },
     ],
     bedTarget: { x: -1.05, y: 0.09, z: -1.75 },
-    update: (_dt: number, elapsed: number) => {
+    onAction: (action: string) => {
+      if (action === 'stoke_hearth') {
+        hearthBoost = 3.6;
+        fairyLitTimer = 0;
+        emberInst.visible = true;
+        for (let i = 0; i < emberCount; i++) {
+          embers[i].y = 0.35 + (i % 4) * 0.12;
+        }
+      } else if (action === 'brew_tea') {
+        teaBrewingTimer = 6.5;
+        teaPourElapsed = 0;
+        steamGroup.visible = true;
+      }
+    },
+    update: (dt: number, elapsed: number) => {
       textures.raindropGlass.offset.y = (elapsed * 0.1) % 1;
-      hearthLight.intensity = 4.2 + Math.sin(elapsed * 7.5) * 0.45 + Math.cos(elapsed * 12.1) * 0.2;
+      if (hearthBoost > 0) hearthBoost = Math.max(0, hearthBoost - dt * 0.7);
+      hearthLight.intensity =
+        4.2 + hearthBoost + Math.sin(elapsed * 7.5) * 0.45 + Math.cos(elapsed * 12.1) * 0.2;
       for (let i = 0; i < flames.length; i++) {
         const fl = flames[i];
-        fl.scale.y = 0.85 + Math.sin(elapsed * 9.5 + i * 1.7) * 0.25;
+        fl.scale.y = (0.85 + hearthBoost * 0.16) + Math.sin(elapsed * 9.5 + i * 1.7) * 0.25;
         fl.rotation.z = Math.sin(elapsed * 6.5 + i) * 0.12;
+      }
+
+      // Gentle pendulum sway on hanging fairy jars + cascading light-up wave
+      for (let i = 0; i < fairyJarPivots.length; i++) {
+        fairyJarPivots[i].rotation.z = Math.sin(elapsed * 1.4 + i * 1.1) * 0.05;
+        if (fairyLitTimer >= 0) {
+          const jarProgress = Math.max(0, Math.min(1, (fairyLitTimer - i * 0.14) / 0.35));
+          fairyJarMaterials[i].emissiveIntensity = 0.25 + jarProgress * 1.2;
+        }
+      }
+      if (fairyLitTimer >= 0) {
+        fairyLitTimer += dt;
+        lanternFill.intensity = 2.25 + Math.sin(elapsed * 2.2) * 0.18;
+      }
+
+      if (emberInst.visible) {
+        let alive = false;
+        for (let i = 0; i < emberCount; i++) {
+          const e = embers[i];
+          e.y += e.vy * dt;
+          const fade = Math.max(0, 1 - (e.y - 0.35) / 2.2);
+          if (fade > 0.02) alive = true;
+          emberDummy.position.set(
+            e.x + Math.sin(elapsed * 4 + i) * 0.08,
+            e.y,
+            e.z + Math.cos(elapsed * 3.5 + i) * 0.06,
+          );
+          emberDummy.scale.setScalar(fade * 1.1);
+          emberDummy.rotation.y = elapsed * 4 + i;
+          emberDummy.updateMatrix();
+          emberInst.setMatrixAt(i, emberDummy.matrix);
+        }
+        emberInst.instanceMatrix.needsUpdate = true;
+        if (!alive) emberInst.visible = false;
+      }
+
+      // Teapot lift -> tilt -> pour golden tea stream -> gentle settle
+      if (teaPourElapsed >= 0) {
+        teaPourElapsed += dt;
+        const dur = 2.0;
+        if (teaPourElapsed < dur) {
+          const lift = Math.sin((teaPourElapsed / dur) * Math.PI);
+          teapot.position.set(
+            THREE.MathUtils.lerp(0.06, -0.02, lift),
+            0.62 + lift * 0.22,
+            THREE.MathUtils.lerp(0, 0.04, lift),
+          );
+          teapot.rotation.z = lift * 0.58;
+          teaPourStream.visible = lift > 0.65;
+        } else {
+          teaPourElapsed = -1;
+          teapot.position.set(0.06, 0.62, 0);
+          teapot.rotation.z = 0;
+          teaPourStream.visible = false;
+        }
+      }
+
+      if (teaBrewingTimer > 0) {
+        teaBrewingTimer -= dt;
+        for (let i = 0; i < steamPuffs.length; i++) {
+          const puff = steamPuffs[i];
+          puff.position.y = ((elapsed * 0.45 + i * 0.14) % 0.55);
+          puff.scale.setScalar(0.75 + puff.position.y * 1.4);
+        }
+        if (teaBrewingTimer <= 0) {
+          steamGroup.visible = false;
+        }
       }
     },
     dispose: () => {
