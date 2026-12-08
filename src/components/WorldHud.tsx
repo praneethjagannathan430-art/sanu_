@@ -115,7 +115,7 @@ export function WorldHud({
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-6">
       {/* Top Row: Quiet World Header + Game Progress + Compact Utility Buttons */}
       <div className="flex items-start justify-between gap-2 sm:gap-4">
-        <div className="pointer-events-none px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#1a1820]/82 border border-[#f2e2cf]/15 shadow-md max-w-[58vw] sm:max-w-none">
+        <div className="pointer-events-none px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#1a1820]/84 border border-[#f2e2cf]/18 shadow-md max-w-[60vw] sm:max-w-none">
           <p className="font-display text-sm sm:text-lg text-[#fff6eb] leading-tight truncate">
             0{meta.order}. {meta.title}
           </p>
@@ -126,7 +126,12 @@ export function WorldHud({
             data-testid="world-progress"
             className="text-[11px] text-[#f3c38d] mt-0.5 sm:mt-1 font-medium tabular-nums tracking-wide truncate"
           >
-            {worldProg.collected}/{worldProg.total} {meta.objectiveLabel} &middot; {totalProg.collected}/{totalProg.total} &middot; {scorePoints} pts
+            <span className="sm:hidden">
+              {worldProg.collected}/{worldProg.total} &middot; {totalProg.collected}/{totalProg.total} &middot; {scorePoints} pts
+            </span>
+            <span className="hidden sm:inline">
+              {worldProg.collected}/{worldProg.total} {meta.objectiveLabel} &middot; {totalProg.collected}/{totalProg.total} &middot; {scorePoints} pts
+            </span>
           </p>
         </div>
 

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import gsap from 'gsap';
 import type {
   CherryBehavior,
@@ -20,6 +24,7 @@ import {
 } from './gameplay';
 import {
   computeMovementVector,
+  computeResponsiveFov,
   decideNextCherryBehavior,
   findNearestInteractable,
   resolveGroundTapTarget,
@@ -61,6 +66,8 @@ function detectSoftwareWebGL(): boolean {
 export class WorldEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private textures: TextureLibrary;
@@ -169,7 +176,7 @@ export class WorldEngine {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
@@ -185,11 +192,33 @@ export class WorldEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(50, width / Math.max(1, height), 0.1, 140);
+    const initialAspect = width / Math.max(1, height);
+    this.camera = new THREE.PerspectiveCamera(
+      computeResponsiveFov(initialAspect, 50),
+      initialAspect,
+      0.1,
+      140,
+    );
 
-    // Mandatory RoomEnvironment IBL reflections
+    if (!this.isSoftwareGl) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.composer.setSize(width, height);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.09,
+        0.3,
+        0.96,
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    }
+
+    // Subtle RoomEnvironment IBL reflections (low intensity so walls/grass stay cozy matte)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.22;
     pmrem.dispose();
 
     store.setLoadingProgress(55);
@@ -333,10 +362,18 @@ export class WorldEngine {
     if (this.disposed) return;
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = width / Math.max(1, height);
+    const aspect = width / Math.max(1, height);
+    this.camera.fov = computeResponsiveFov(aspect, 50);
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.setSize(width, height);
+      this.bloomPass?.resolution.set(width, height);
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private onBlur = () => {
@@ -556,10 +593,13 @@ export class WorldEngine {
           this.introBlend = anim.t;
         },
         onComplete: () => {
+          const isMobile = window.innerWidth < 640;
           this.presentNote({
             id: 'welcome',
             title: 'The Rainy Bedroom',
-            body: 'Cherry is curled up near the rainy window. Walk around with WASD / Arrows, or click Cherry to say hello.',
+            body: isMobile
+              ? 'Cherry is curled up near the rainy window. Use the thumb stick or tap the floor to walk, and tap Cherry to say hello.'
+              : 'Cherry is curled up near the rainy window. Walk around with WASD / Arrows or click the floor, and click Cherry to say hello.',
           });
         },
       });
@@ -1512,7 +1552,11 @@ export class WorldEngine {
       this.updateCamera(dt);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.scheduleNextFrame();
   }
 
@@ -2129,6 +2173,7 @@ export class WorldEngine {
       (p.mesh.material as THREE.Material).dispose();
     });
     this.textures.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

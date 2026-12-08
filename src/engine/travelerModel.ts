@@ -95,7 +95,13 @@ export function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerR
     boot.position.set(0, -0.21, 0.02);
     boot.castShadow = true;
 
-    knee.add(shin, boot);
+    const sockCuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.05, 0.055, 10),
+      scarfMat,
+    );
+    sockCuff.position.set(0, -0.155, 0.005);
+
+    knee.add(shin, sockCuff, boot);
     hip.add(thigh, knee);
     body.add(hip);
     return { hip, knee };
@@ -109,32 +115,62 @@ export function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerR
   torsoPivot.position.set(0, 0.46, 0);
   body.add(torsoPivot);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 0.6, 14), coatMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.245, 0.6, 16), coatMat);
   torso.position.y = 0.28;
   torso.castShadow = true;
   torsoPivot.add(torso);
+
+  // Soft cream hem piping, wooden buttons & pocket flaps on Sania's coat
+  const hemTrim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.242, 0.015, 8, 22),
+    scarfMat,
+  );
+  hemTrim.rotation.x = Math.PI / 2;
+  hemTrim.position.y = -0.01;
+  torsoPivot.add(hemTrim);
+
+  const buttonMat = new THREE.MeshStandardMaterial({ color: 0xf6ead9, roughness: 0.45 });
+  for (let i = 0; i < 3; i++) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), buttonMat);
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(0, 0.42 - i * 0.11, 0.18 + i * 0.024);
+    torsoPivot.add(btn);
+  }
+
+  const coatBelt = new THREE.Mesh(
+    new THREE.TorusGeometry(0.195, 0.014, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xb96c60, roughness: 0.78 }),
+  );
+  coatBelt.rotation.x = Math.PI / 2;
+  coatBelt.position.y = 0.27;
+  torsoPivot.add(coatBelt);
 
   const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 8, 16), scarfMat);
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = 0.57;
 
-  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.03), scarfMat);
-  scarfTail.position.set(-0.08, 0.44, -0.14);
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.03), scarfMat);
+  scarfTail.position.set(-0.08, 0.44, -0.145);
   scarfTail.rotation.x = 0.22;
   torsoPivot.add(scarf, scarfTail);
 
-  // 2-Segment Articulated Arms (Shoulder -> UpperArm -> Elbow -> Forearm + Hand)
-  // Allows true hands-on-cheeks gasp, petting strokes, clapping/cheering, and scooping!
-  const upperArmGeo = new THREE.CapsuleGeometry(0.038, 0.12, 6, 10);
-  const forearmGeo = new THREE.CapsuleGeometry(0.035, 0.12, 6, 10);
+  // 2-Segment Articulated Arms (Shoulder Cap -> UpperArm -> Elbow -> Forearm + Knit Cuff + Hand)
+  const shoulderCapGeo = new THREE.SphereGeometry(0.046, 10, 10);
+  const upperArmGeo = new THREE.CapsuleGeometry(0.04, 0.12, 6, 10);
+  const forearmGeo = new THREE.CapsuleGeometry(0.037, 0.12, 6, 10);
+  const cuffGeo = new THREE.CylinderGeometry(0.043, 0.042, 0.042, 10);
   const handGeo = new THREE.SphereGeometry(0.043, 10, 10);
 
   const makeArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.2, 0.51, 0);
+    shoulder.position.set(side * 0.172, 0.51, 0);
+
+    const shoulderCap = new THREE.Mesh(shoulderCapGeo, coatMat);
+    shoulderCap.position.set(side * 0.01, -0.01, 0);
+    shoulderCap.castShadow = true;
 
     const upperArm = new THREE.Mesh(upperArmGeo, coatMat);
-    upperArm.position.set(side * 0.015, -0.09, 0);
+    upperArm.position.set(side * 0.018, -0.09, 0);
     upperArm.castShadow = true;
 
     const elbow = new THREE.Group();
@@ -144,11 +180,14 @@ export function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerR
     forearm.position.set(0, -0.08, 0);
     forearm.castShadow = true;
 
-    const hand = new THREE.Mesh(handGeo, skinMat);
-    hand.position.set(0, -0.175, 0.01);
+    const sleeveCuff = new THREE.Mesh(cuffGeo, scarfMat);
+    sleeveCuff.position.set(0, -0.14, 0);
 
-    elbow.add(forearm, hand);
-    shoulder.add(upperArm, elbow);
+    const hand = new THREE.Mesh(handGeo, skinMat);
+    hand.position.set(0, -0.18, 0.01);
+
+    elbow.add(forearm, sleeveCuff, hand);
+    shoulder.add(shoulderCap, upperArm, elbow);
     torsoPivot.add(shoulder);
     return { shoulder, elbow };
   };
@@ -165,12 +204,26 @@ export function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerR
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Hair cap, swaying back hair, soft framing side locks & parted bangs
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.188, 20, 16), hairMat);
+  // Hair cap, swaying layered back hair, silk hair ribbon bow, framing locks & parted bangs
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.188, 22, 18), hairMat);
   hairCap.position.set(0, 0.022, -0.038);
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.184, 18, 14), hairMat);
-  hairBack.scale.set(1.02, 1.22, 0.78);
-  hairBack.position.set(0, -0.08, -0.072);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.184, 20, 16), hairMat);
+  hairBack.scale.set(1.04, 1.26, 0.82);
+  hairBack.position.set(0, -0.085, -0.074);
+
+  const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), hairMat);
+  hairBun.position.set(0, 0.035, -0.215);
+
+  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xd47d70, roughness: 0.78 });
+  const ribbonKnot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), ribbonMat);
+  ribbonKnot.position.set(0, 0.072, -0.242);
+  const ribbonLoopGeo = new THREE.ConeGeometry(0.026, 0.06, 8);
+  const ribbonLoopL = new THREE.Mesh(ribbonLoopGeo, ribbonMat);
+  ribbonLoopL.rotation.z = Math.PI / 2.2;
+  ribbonLoopL.position.set(-0.036, 0.078, -0.244);
+  const ribbonLoopR = new THREE.Mesh(ribbonLoopGeo, ribbonMat);
+  ribbonLoopR.rotation.z = -Math.PI / 2.2;
+  ribbonLoopR.position.set(0.036, 0.078, -0.244);
 
   const sideLockGeo = new THREE.CapsuleGeometry(0.042, 0.16, 6, 10);
   const lockL = new THREE.Mesh(sideLockGeo, hairMat);
@@ -189,7 +242,18 @@ export function createTravelerAvatar(contactShadowTex: THREE.Texture): TravelerR
   bangR.position.set(0.072, 0.125, 0.115);
   bangR.rotation.z = -0.28;
 
-  headGroup.add(hairCap, hairBack, lockL, lockR, bangL, bangR);
+  headGroup.add(
+    hairCap,
+    hairBack,
+    hairBun,
+    ribbonKnot,
+    ribbonLoopL,
+    ribbonLoopR,
+    lockL,
+    lockR,
+    bangL,
+    bangR,
+  );
 
   // Expressive Eyes (sclera + iris + pupil + catchlight)
   const makeEye = (xSign: number) => {

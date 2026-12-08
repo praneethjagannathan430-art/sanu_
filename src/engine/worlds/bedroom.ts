@@ -11,11 +11,11 @@ export function buildBedroomWorld(
   const fog = new THREE.FogExp2(0x202a3b, 0.032);
 
   // Warm / cool cozy lighting rig
-  const hemi = new THREE.HemisphereLight(0x7c93b8, 0x4b382a, 0.68);
+  const hemi = new THREE.HemisphereLight(0x7c93b8, 0x4b382a, 0.54);
   group.add(hemi);
 
   // Cool rainy dusk moonlight through window
-  const windowLight = new THREE.DirectionalLight(0x9fb8e0, 0.95);
+  const windowLight = new THREE.DirectionalLight(0x9fb8e0, 0.78);
   windowLight.position.set(-1.5, 4.2, -7.0);
   windowLight.castShadow = !isSoftwareGl;
   windowLight.shadow.mapSize.set(1024, 1024);
@@ -30,12 +30,12 @@ export function buildBedroomWorld(
   group.add(windowLight);
 
   // Warm golden bedside lamp light
-  const lampLight = new THREE.PointLight(0xffb86b, 3.6, 11, 1.7);
+  const lampLight = new THREE.PointLight(0xffb86b, 2.4, 10, 1.8);
   lampLight.position.set(2.55, 1.38, -2.55);
   group.add(lampLight);
 
   // Subtle warm fill near center
-  const roomFill = new THREE.PointLight(0xffdcb8, 1.0, 12, 1.5);
+  const roomFill = new THREE.PointLight(0xffdcb8, 0.55, 11, 1.6);
   roomFill.position.set(0, 2.9, 1.2);
   group.add(roomFill);
 
@@ -45,8 +45,8 @@ export function buildBedroomWorld(
     bumpMap: textures.woodBump,
     bumpScale: 0.015,
     color: 0xffffff,
-    roughness: 0.7,
-    metalness: 0.05,
+    roughness: 0.84,
+    metalness: 0.0,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 8.2), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -61,7 +61,7 @@ export function buildBedroomWorld(
       bumpMap: textures.fabricBump,
       bumpScale: 0.014,
       color: 0xffffff,
-      roughness: 0.94,
+      roughness: 0.96,
       metalness: 0.0,
     }),
   );
@@ -69,22 +69,22 @@ export function buildBedroomWorld(
   rug.receiveShadow = true;
   group.add(rug);
 
-  // Walls (warm cream plaster, back wall with large window opening)
+  // Walls (warm matte plaster, back wall with large window opening)
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.plasterWall,
     bumpMap: textures.stoneBump,
     bumpScale: 0.008,
-    color: 0xf4eadc,
-    roughness: 0.88,
-    metalness: 0.02,
+    color: 0xe0cfbc,
+    roughness: 0.96,
+    metalness: 0.0,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     map: textures.woodDark,
     bumpMap: textures.woodBump,
     bumpScale: 0.01,
     color: 0xffffff,
-    roughness: 0.58,
-    metalness: 0.08,
+    roughness: 0.78,
+    metalness: 0.02,
   });
 
   // Left & Right & Front walls
@@ -175,14 +175,26 @@ export function buildBedroomWorld(
   curtainRod.position.set(-1.0, 3.12, -3.72);
   group.add(curtainL, curtainR, curtainRod);
 
-  // Baseboards along walls for clean interior grounding
-  const baseboardL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 8.1), trimMat);
-  baseboardL.position.set(-4.58, 0.07, 0);
-  const baseboardR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 8.1), trimMat);
-  baseboardR.position.set(4.58, 0.07, 0);
-  const baseboardBack = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 0.06), trimMat);
-  baseboardBack.position.set(0, 0.07, -3.84);
-  group.add(baseboardL, baseboardR, baseboardBack);
+  // Baseboards & warm wainscoting dado rail along lower walls for architectural richness
+  const wainscotMat = new THREE.MeshStandardMaterial({
+    color: 0xdccab6,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.008,
+    roughness: 0.78,
+  });
+  const wainscotL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 8.1), wainscotMat);
+  wainscotL.position.set(-4.58, 0.46, 0);
+  const wainscotR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 8.1), wainscotMat);
+  wainscotR.position.set(4.58, 0.46, 0);
+  const wainscotBack = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.92, 0.05), wainscotMat);
+  wainscotBack.position.set(0, 0.46, -3.84);
+  const dadoL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 8.1), trimMat);
+  dadoL.position.set(-4.56, 0.94, 0);
+  const dadoR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 8.1), trimMat);
+  dadoR.position.set(4.56, 0.94, 0);
+  const dadoBack = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.06, 0.08), trimMat);
+  dadoBack.position.set(0, 0.94, -3.83);
+  group.add(wainscotL, wainscotR, wainscotBack, dadoL, dadoR, dadoBack);
 
   // Soft translucent moonlight shaft streaming from the rainy window onto the floor
   const moonlightMat = new THREE.MeshBasicMaterial({
@@ -324,7 +336,24 @@ export function buildBedroomWorld(
   pillow1.position.set(-0.48, 0.68, -0.95);
   const pillow2 = new THREE.Mesh(pillowGeo, pillowMat);
   pillow2.position.set(0.48, 0.68, -0.95);
-  bedGroup.add(bedFrame, headboard, mattress, blanket, pillow1, pillow2);
+  const bolsterPillow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.95, 12),
+    new THREE.MeshStandardMaterial({ color: 0xdfb19f, roughness: 0.88 }),
+  );
+  bolsterPillow.rotation.z = Math.PI / 2;
+  bolsterPillow.position.set(0, 0.68, -0.62);
+  const throwBlanket = new THREE.Mesh(
+    new THREE.BoxGeometry(2.14, 0.19, 0.52),
+    new THREE.MeshStandardMaterial({
+      color: 0xd99b88,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.015,
+      roughness: 0.92,
+    }),
+  );
+  throwBlanket.position.set(0, 0.57, 1.02);
+  throwBlanket.castShadow = true;
+  bedGroup.add(bedFrame, headboard, mattress, blanket, pillow1, pillow2, bolsterPillow, throwBlanket);
   group.add(bedGroup);
 
   // Nightstand + Warm Bedside Lamp + Books + Steaming Mug
@@ -401,44 +430,81 @@ export function buildBedroomWorld(
   nightstand.add(mug, book1, book2);
   group.add(nightstand);
 
-  // Bookshelf & Framed Storybook Art on Left Wall
+  // Open-Shelf Timber Bookcase & Record Corner on Left Wall (multi-part architectural silhouette!)
   const shelfGroup = new THREE.Group();
   shelfGroup.position.set(-4.15, 0, -0.4);
-  const shelfFrame = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.85, 1.45), trimMat);
-  shelfFrame.position.y = 0.925;
-  shelfFrame.castShadow = true;
-  shelfFrame.receiveShadow = true;
-  shelfGroup.add(shelfFrame);
-  const bookColors = [0xd48b70, 0x7c9885, 0xdfb97a, 0x8697b5, 0xc77d7d];
+  const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.84, 1.45), trimMat);
+  shelfBack.position.set(-0.3, 0.92, 0);
+  const shelfSideL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.84, 0.07), trimMat);
+  shelfSideL.position.set(0, 0.92, -0.69);
+  const shelfSideR = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.84, 0.07), trimMat);
+  shelfSideR.position.set(0, 0.92, 0.69);
+  shelfGroup.add(shelfBack, shelfSideL, shelfSideR);
+
+  for (const sy of [0.06, 0.56, 1.06, 1.5, 1.85]) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.055, 1.45), trimMat);
+    plank.position.set(0, sy, 0);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    shelfGroup.add(plank);
+  }
+
+  const bookColors = [0xd48b70, 0x7c9885, 0xdfb97a, 0x8697b5, 0xc77d7d, 0xb89680];
+  // Top books & recessed shelf books
   for (let i = 0; i < 6; i++) {
     const bk = new THREE.Mesh(
-      new THREE.BoxGeometry(0.25, 0.24 + (i % 3) * 0.03, 0.08),
+      new THREE.BoxGeometry(0.24, 0.24 + (i % 3) * 0.03, 0.075),
       new THREE.MeshStandardMaterial({ color: bookColors[i % bookColors.length], roughness: 0.75 }),
     );
-    bk.position.set(0.2, 1.98, -0.42 + i * 0.12);
+    bk.position.set(0.18, 2.0, -0.44 + i * 0.11);
     shelfGroup.add(bk);
   }
+  for (let i = 0; i < 5; i++) {
+    const midBook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.28 + (i % 2) * 0.04, 0.08),
+      new THREE.MeshStandardMaterial({ color: bookColors[(i + 2) % bookColors.length], roughness: 0.75 }),
+    );
+    midBook.position.set(0.06, 1.24, -0.46 + i * 0.11);
+    if (i === 4) midBook.rotation.x = -0.22;
+    shelfGroup.add(midBook);
+  }
+  for (let i = 0; i < 4; i++) {
+    const lowBook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.26 + (i % 2) * 0.05, 0.09),
+      new THREE.MeshStandardMaterial({ color: bookColors[(i + 4) % bookColors.length], roughness: 0.78 }),
+    );
+    lowBook.position.set(0.06, 0.72, 0.15 + i * 0.11);
+    shelfGroup.add(lowBook);
+  }
+
+  // Potted trailing plant on bookcase top
   const pottedPlant = new THREE.Group();
-  pottedPlant.position.set(0.15, 1.85, 0.42);
+  pottedPlant.position.set(0.12, 1.87, 0.45);
   const pot = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.08, 0.16, 12),
     new THREE.MeshStandardMaterial({ color: 0xc67c5c, roughness: 0.7 }),
   );
   pot.position.y = 0.08;
   const plantLeafMat = new THREE.MeshStandardMaterial({ color: 0x5d8759, roughness: 0.75 });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const lf = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), plantLeafMat);
     lf.scale.set(0.7, 1.4, 0.5);
-    lf.position.set(Math.cos(i * 1.2) * 0.07, 0.22, Math.sin(i * 1.2) * 0.07);
-    lf.rotation.z = Math.cos(i * 1.2) * 0.35;
+    lf.position.set(Math.cos(i * 1.05) * 0.075, 0.22, Math.sin(i * 1.05) * 0.075);
+    lf.rotation.z = Math.cos(i * 1.05) * 0.38;
     pottedPlant.add(lf);
+  }
+  // Trailing vine leaves hanging over the bookcase edge
+  for (let v = 0; v < 4; v++) {
+    const vineLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 7), plantLeafMat);
+    vineLeaf.position.set(0.22, -0.02 - v * 0.12, 0.14 + Math.sin(v) * 0.05);
+    pottedPlant.add(vineLeaf);
   }
   pottedPlant.add(pot);
   shelfGroup.add(pottedPlant);
 
   // Cozy Record Player on top of Bookshelf
   const recordPlayer = new THREE.Group();
-  recordPlayer.position.set(0.05, 1.85, -0.25);
+  recordPlayer.position.set(0.05, 1.87, -0.25);
   const rpBox = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.1, 0.36),
     new THREE.MeshStandardMaterial({ color: 0x8f6344, roughness: 0.55 }),
@@ -511,7 +577,7 @@ export function buildBedroomWorld(
   treatGroup.add(bowl, jarBody, jarLid);
   group.add(treatGroup);
 
-  // Framed Art on back-right wall
+  // Framed Art & Tiny Fairy Photo String on back-right wall
   const artFrame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.06), trimMat);
   artFrame.position.set(2.35, 2.05, -3.82);
   const artCanvas = new THREE.Mesh(
@@ -520,6 +586,25 @@ export function buildBedroomWorld(
   );
   artCanvas.position.set(2.35, 2.05, -3.78);
   group.add(artFrame, artCanvas);
+
+  const photoMat = new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.75 });
+  const photoInnerColors = [0xd49689, 0x89a895, 0xe0bd85];
+  for (let i = 0; i < 3; i++) {
+    const px = 1.15 + i * 0.48;
+    const py = 2.65 - Math.sin((i / 2) * Math.PI) * 0.12;
+    const polaroid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.015), photoMat);
+    polaroid.position.set(px, py, -3.82);
+    polaroid.rotation.z = (i - 1) * 0.08;
+    const snap = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.19, 0.19),
+      new THREE.MeshStandardMaterial({ color: photoInnerColors[i], roughness: 0.6 }),
+    );
+    snap.position.set(0, 0.02, 0.01);
+    polaroid.add(snap);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), fairyOrbMat);
+    bulb.position.set(px + 0.24, py + 0.13, -3.8);
+    group.add(polaroid, bulb);
+  }
 
   // Clickable hit boxes for interactables
   const windowProxy = new THREE.Mesh(

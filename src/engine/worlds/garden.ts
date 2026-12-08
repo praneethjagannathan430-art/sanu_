@@ -2,26 +2,87 @@ import * as THREE from 'three';
 import type { TextureLibrary } from '../textures';
 import { disposeGroupResources, type BuiltWorld } from './types';
 
+function createGardenSkyDome(): THREE.Mesh {
+  const skyGeo = new THREE.SphereGeometry(62, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      zenithColor: { value: new THREE.Color(0x9bd0ef) },
+      midColor: { value: new THREE.Color(0xcdeaf6) },
+      horizonColor: { value: new THREE.Color(0xf3f5df) },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vWorldPos;
+      uniform vec3 zenithColor;
+      uniform vec3 midColor;
+      uniform vec3 horizonColor;
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y, 0.0, 1.0);
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.25, h));
+        col = mix(col, zenithColor, smoothstep(0.25, 0.85, h));
+        float sunDot = max(dot(dir, normalize(vec3(0.52, 0.58, 0.42))), 0.0);
+        col += vec3(1.0, 0.96, 0.84) * pow(sunDot, 10.0) * 0.28;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return new THREE.Mesh(skyGeo, skyMat);
+}
+
 function createGardenTree(
   trunkMat: THREE.Material,
   leafMats: THREE.Material[],
+  shadowTex: THREE.Texture,
   scale: number,
 ): THREE.Group {
   const tree = new THREE.Group();
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18 * scale, 0.32 * scale, 2.2 * scale, 10),
+  const rootFlare = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.26 * scale, 0.42 * scale, 0.36 * scale, 10),
     trunkMat,
   );
-  trunk.position.y = 1.1 * scale;
+  rootFlare.position.y = 0.18 * scale;
+  rootFlare.castShadow = true;
+  rootFlare.receiveShadow = true;
+  tree.add(rootFlare);
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17 * scale, 0.28 * scale, 2.15 * scale, 10),
+    trunkMat,
+  );
+  trunk.position.y = 1.18 * scale;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   tree.add(trunk);
 
+  const shadowDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2 * scale, 3.2 * scale),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    }),
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.012;
+  tree.add(shadowDisc);
+
   const offsets = [
-    [0, 2.6, 0, 1.15],
-    [-0.7, 2.2, 0.35, 0.85],
-    [0.72, 2.3, -0.3, 0.88],
-    [0.15, 3.2, 0.25, 0.78],
+    [0, 2.65, 0, 1.18],
+    [-0.74, 2.24, 0.36, 0.88],
+    [0.74, 2.34, -0.32, 0.9],
+    [0.16, 3.26, 0.26, 0.8],
+    [-0.24, 2.45, -0.68, 0.84],
   ];
   offsets.forEach(([ox, oy, oz, r], idx) => {
     const crown = new THREE.Mesh(
@@ -41,14 +102,16 @@ export function buildGardenWorld(
   isSoftwareGl: boolean,
 ): BuiltWorld {
   const group = new THREE.Group();
-  const background = new THREE.Color(0xcde2c9);
-  const fog = new THREE.FogExp2(0xcde2c9, 0.026);
+  const background = new THREE.Color(0xdcefdc);
+  const fog = new THREE.FogExp2(0xdfeed8, 0.0125);
+
+  group.add(createGardenSkyDome());
 
   // Sunlit outdoor lighting
-  const hemi = new THREE.HemisphereLight(0xeef7ff, 0x617d4b, 0.95);
+  const hemi = new THREE.HemisphereLight(0xf3faff, 0x567442, 0.62);
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff1cc, 1.85);
+  const sun = new THREE.DirectionalLight(0xfff1cc, 1.18);
   sun.position.set(10, 15, 8);
   sun.castShadow = !isSoftwareGl;
   sun.shadow.mapSize.set(1024, 1024);
@@ -62,15 +125,15 @@ export function buildGardenWorld(
   sun.shadow.normalBias = 0.02;
   group.add(sun);
 
-  // Expansive meadow terrain (extends far into horizon fog, no artificial box walls)
+  // Expansive meadow terrain (extends far into sunlit horizon, no artificial box walls)
   const meadow = new THREE.Mesh(
-    new THREE.CircleGeometry(48, 48),
+    new THREE.CircleGeometry(52, 48),
     new THREE.MeshStandardMaterial({
       map: textures.grassMeadow,
       bumpMap: textures.stoneBump,
       bumpScale: 0.022,
-      color: 0xffffff,
-      roughness: 0.92,
+      color: 0xbcd4b2,
+      roughness: 0.96,
       metalness: 0.0,
     }),
   );
@@ -140,11 +203,16 @@ export function buildGardenWorld(
   group.add(benchGroup);
 
   // Natural perimeter trees & shade trees inside the garden
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6f4e37, roughness: 0.9 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x6f4e37,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.035,
+    roughness: 0.9,
+  });
   const leafMats = [
-    new THREE.MeshStandardMaterial({ color: 0x689d58, roughness: 0.82 }),
-    new THREE.MeshStandardMaterial({ color: 0x7cb369, roughness: 0.8 }),
-    new THREE.MeshStandardMaterial({ color: 0x588b4b, roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ color: 0x67a057, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: 0x7db76a, roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({ color: 0x578c4b, roughness: 0.84 }),
   ];
 
   const innerTreeCoords: [number, number, number][] = [
@@ -158,25 +226,30 @@ export function buildGardenWorld(
   const animatedTrees: THREE.Group[] = [];
 
   for (const [tx, tz, sc] of innerTreeCoords) {
-    const t = createGardenTree(trunkMat, leafMats, sc);
+    const t = createGardenTree(trunkMat, leafMats, textures.contactShadow, sc);
     t.position.set(tx, 0, tz);
     group.add(t);
     animatedTrees.push(t);
     circles.push({ x: tx, z: tz, radius: 0.48 * sc });
   }
 
-  // Outer lush ring of trees framing the horizon
-  for (let i = 0; i < 22; i++) {
-    const ang = (i / 22) * Math.PI * 2;
-    const dist = 12.8 + (i % 3) * 2.2;
+  // Outer lush ring of trees framing the sunlit meadow horizon
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2;
+    const dist = 13.4 + (i % 3) * 2.4;
     const tx = Math.cos(ang) * dist;
     const tz = Math.sin(ang) * dist;
-    const t = createGardenTree(trunkMat, leafMats, 1.2 + (i % 3) * 0.25);
+    const t = createGardenTree(
+      trunkMat,
+      leafMats,
+      textures.contactShadow,
+      1.25 + (i % 3) * 0.25,
+    );
     t.position.set(tx, 0, tz);
     group.add(t);
   }
 
-  // Wooden Garden Arch Trellis over northern stone path (-5.8) with pastel climbing blossoms
+  // Wooden Garden Arch Trellis over northern stone path (-5.8) with climbing blossoms & hanging lanterns
   const archGroup = new THREE.Group();
   archGroup.position.set(0.15, 0, -5.8);
   const archPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.55, 10), benchWood);
@@ -193,29 +266,56 @@ export function buildGardenWorld(
   archBow.castShadow = true;
   archGroup.add(archPostL, archPostR, archBow);
   const vineMat = new THREE.MeshStandardMaterial({ color: 0x568a4d, roughness: 0.8 });
-  const archBloomMat = new THREE.MeshStandardMaterial({ color: 0xf9b8cc, roughness: 0.6 });
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 10) * Math.PI;
+  const archBloomMat = new THREE.MeshStandardMaterial({ color: 0xf9b8cc, roughness: 0.58 });
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 12) * Math.PI;
     const bx = Math.cos(a) * 1.18;
     const by = 2.45 + Math.sin(a) * 1.18;
     const vine = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), vineMat);
     vine.position.set(bx, by, 0);
     archGroup.add(vine);
     if (i % 2 === 0) {
-      const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), archBloomMat);
-      fl.position.set(bx * 0.94, by + 0.06, 0.08);
+      const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.095, 0), archBloomMat);
+      fl.position.set(bx * 0.94, by + 0.07, 0.09);
       archGroup.add(fl);
     }
+  }
+  // Two warm glowing paper lanterns hung inside the arch bow
+  for (const lx of [-0.62, 0.62]) {
+    const chord = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.01, 0.34, 6),
+      ironMat,
+    );
+    chord.position.set(lx, 3.16, 0);
+    const shade = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe4ad }),
+    );
+    shade.scale.set(1, 1.25, 1);
+    shade.position.set(lx, 2.94, 0);
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: textures.glowOrb,
+        color: 0xffd28c,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    halo.position.set(lx, 2.94, 0);
+    halo.scale.set(0.42, 0.42, 1);
+    archGroup.add(chord, shade, halo);
   }
   group.add(archGroup);
   circles.push({ x: -1.0, z: -5.8, radius: 0.25 }, { x: 1.3, z: -5.8, radius: 0.25 });
 
-  // Rippling Lily Pond + Glowing Stone Lantern at (-3.7, 0.9)
+  // Rippling Lily Pond + Glowing Stone Lantern + Swaying Cattails at (-3.7, 0.9)
   const pondGroup = new THREE.Group();
   pondGroup.position.set(-3.7, 0, 0.9);
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x5ca4b5,
-    emissive: 0x1c4552,
+    color: 0x5ea8ba,
+    emissive: 0x1e4c5a,
     emissiveIntensity: 0.25,
     roughness: 0.14,
     metalness: 0.28,
@@ -243,6 +343,30 @@ export function buildGardenWorld(
     stone.castShadow = true;
     stone.receiveShadow = true;
     pondGroup.add(stone);
+  }
+
+  // Swaying bank cattails & reeds
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x4e7e42, roughness: 0.8 });
+  const cattailHeadMat = new THREE.MeshStandardMaterial({ color: 0x6b4228, roughness: 0.9 });
+  const reedGroups: THREE.Group[] = [];
+  for (const [rx, rz] of [
+    [-1.12, 0.62],
+    [-0.95, 0.82],
+    [1.14, -0.58],
+    [0.98, -0.78],
+  ]) {
+    const rg = new THREE.Group();
+    rg.position.set(rx, 0, rz);
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.82, 6), reedMat);
+    stalk.position.y = 0.41;
+    const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), cattailHeadMat);
+    head.position.y = 0.72;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.008), reedMat);
+    blade.position.set(0.05, 0.28, 0);
+    blade.rotation.z = -0.18;
+    rg.add(stalk, head, blade);
+    pondGroup.add(rg);
+    reedGroups.push(rg);
   }
 
   // Lily pads & lotus blossoms
@@ -288,13 +412,13 @@ export function buildGardenWorld(
       map: textures.glowOrb,
       color: 0xffd58f,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.28,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
   );
   sHalo.position.y = 0.51;
-  sHalo.scale.set(0.95, 0.95, 1);
+  sHalo.scale.set(0.55, 0.55, 1);
   sLantern.add(sBase, sCore, sRoof, sHalo);
   pondGroup.add(sLantern);
 
@@ -322,7 +446,7 @@ export function buildGardenWorld(
   const sunbeamMat = new THREE.MeshBasicMaterial({
     color: 0xfff0c4,
     transparent: true,
-    opacity: 0.032,
+    opacity: 0.014,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
@@ -613,9 +737,12 @@ export function buildGardenWorld(
       }
     },
     update: (dt: number, elapsed: number) => {
-      // Gentle tree sway in breeze
+      // Gentle tree & pond reed sway in breeze
       for (let i = 0; i < animatedTrees.length; i++) {
         animatedTrees[i].rotation.z = Math.sin(elapsed * 0.9 + i * 1.4) * 0.018;
+      }
+      for (let i = 0; i < reedGroups.length; i++) {
+        reedGroups[i].rotation.z = Math.sin(elapsed * 1.6 + i * 0.9) * 0.045;
       }
 
       // Smoothly open bloomed flowers

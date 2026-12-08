@@ -312,3 +312,10 @@ export function getPrevWorldId(current: WorldId): WorldId {
   const idx = WORLD_ORDER.indexOf(current);
   return WORLD_ORDER[(idx - 1 + WORLD_ORDER.length) % WORLD_ORDER.length];
 }
+
+export function computeResponsiveFov(aspect: number, baseFov = 50): number {
+  if (!Number.isFinite(aspect) || aspect <= 0 || aspect >= 0.9) return baseFov;
+  const widened = baseFov + (0.9 - aspect) * 26;
+  return Math.min(64, Math.max(baseFov, widened));
+}
+

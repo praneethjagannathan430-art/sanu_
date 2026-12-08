@@ -43,22 +43,22 @@ export class CollectiblesVisualManager {
           map: glowOrb,
           color: item.kind === 'butterfly' ? 0xffe49e : 0xffd18c,
           transparent: true,
-          opacity: 0.68,
+          opacity: 0.24,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
         });
         glowSprite = new THREE.Sprite(sMat);
-        glowSprite.scale.set(0.75, 0.75, 1);
+        glowSprite.scale.set(0.46, 0.46, 1);
         root.add(glowSprite);
       }
 
       if (item.kind === 'butterfly') {
         const wingGeo = new THREE.PlaneGeometry(0.17, 0.21);
         const wingMat = new THREE.MeshStandardMaterial({
-          color: 0xffd268,
-          emissive: 0xffb340,
-          emissiveIntensity: 0.55,
-          roughness: 0.28,
+          color: 0xf7c55f,
+          emissive: 0xe89b2d,
+          emissiveIntensity: 0.25,
+          roughness: 0.52,
           side: THREE.DoubleSide,
         });
         const wingL = new THREE.Mesh(wingGeo, wingMat);
@@ -67,8 +67,8 @@ export class CollectiblesVisualManager {
         wingR.position.x = 0.085;
 
         const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.28, 0.015, 8, 22),
-          new THREE.MeshBasicMaterial({ color: 0xffe8a3, transparent: true, opacity: 0.72 }),
+          new THREE.TorusGeometry(0.26, 0.012, 8, 22),
+          new THREE.MeshBasicMaterial({ color: 0xf5d68a, transparent: true, opacity: 0.45 }),
         );
         halo.rotation.x = Math.PI / 2;
         halo.position.y = -0.18;
@@ -88,18 +88,18 @@ export class CollectiblesVisualManager {
         });
       } else {
         const star = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.17, 0),
+          new THREE.OctahedronGeometry(0.16, 0),
           new THREE.MeshStandardMaterial({
-            color: 0xffe49e,
-            emissive: 0xffb85c,
-            emissiveIntensity: 0.82,
-            roughness: 0.2,
-            metalness: 0.25,
+            color: 0xf7d78d,
+            emissive: 0xe6a145,
+            emissiveIntensity: 0.34,
+            roughness: 0.45,
+            metalness: 0.1,
           }),
         );
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.28, 0.018, 8, 24),
-          new THREE.MeshBasicMaterial({ color: 0xffefc2, transparent: true, opacity: 0.85 }),
+          new THREE.TorusGeometry(0.26, 0.014, 8, 24),
+          new THREE.MeshBasicMaterial({ color: 0xf7dfa8, transparent: true, opacity: 0.5 }),
         );
         ring.rotation.x = Math.PI / 2.6;
         root.add(star, ring);
@@ -150,7 +150,7 @@ export class CollectiblesVisualManager {
       }
 
       if (v.glowSprite) {
-        const pulse = 0.72 + Math.sin(elapsed * 3.2 + i) * 0.14;
+        const pulse = 0.44 + Math.sin(elapsed * 3.2 + i) * 0.08;
         v.glowSprite.scale.set(pulse, pulse, 1);
       }
 

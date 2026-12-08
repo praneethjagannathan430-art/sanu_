@@ -38,11 +38,11 @@ export function buildCottageWorld(
   const background = new THREE.Color(0x283238);
   const fog = new THREE.FogExp2(0x283238, 0.03);
 
-  const hemi = new THREE.HemisphereLight(0x9fb8c9, 0x5d412d, 0.65);
+  const hemi = new THREE.HemisphereLight(0x9fb8c9, 0x5d412d, 0.52);
   group.add(hemi);
 
   // Soft misty daylight/rain light from scenic window
-  const windowDir = new THREE.DirectionalLight(0xc2d6e0, 0.85);
+  const windowDir = new THREE.DirectionalLight(0xc2d6e0, 0.68);
   windowDir.position.set(5, 4, -4);
   windowDir.castShadow = !isSoftwareGl;
   windowDir.shadow.mapSize.set(1024, 1024);
@@ -56,12 +56,12 @@ export function buildCottageWorld(
   group.add(windowDir);
 
   // Warm flickering hearth light
-  const hearthLight = new THREE.PointLight(0xff9c4a, 4.4, 12, 1.6);
+  const hearthLight = new THREE.PointLight(0xff9c4a, 2.9, 10.5, 1.7);
   hearthLight.position.set(-2.35, 0.75, -2.55);
   group.add(hearthLight);
 
   // Warm ceiling lantern glow
-  const lanternFill = new THREE.PointLight(0xffd7a1, 1.5, 11, 1.4);
+  const lanternFill = new THREE.PointLight(0xffd7a1, 0.9, 10, 1.5);
   lanternFill.position.set(0.3, 3.0, 0.6);
   group.add(lanternFill);
 
@@ -70,22 +70,24 @@ export function buildCottageWorld(
     bumpMap: textures.woodBump,
     bumpScale: 0.014,
     color: 0xffffff,
-    roughness: 0.7,
-    metalness: 0.06,
+    roughness: 0.82,
+    metalness: 0.0,
   });
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.woodFloor,
     bumpMap: textures.woodBump,
     bumpScale: 0.015,
     color: 0xffffff,
-    roughness: 0.7,
+    roughness: 0.84,
+    metalness: 0.0,
   });
   const plasterMat = new THREE.MeshStandardMaterial({
     map: textures.plasterWall,
     bumpMap: textures.stoneBump,
     bumpScale: 0.01,
-    color: 0xf1e3d1,
-    roughness: 0.88,
+    color: 0xded0bc,
+    roughness: 0.96,
+    metalness: 0.0,
   });
 
   // Floor + Hearth Rug
@@ -138,7 +140,16 @@ export function buildCottageWorld(
   backTop.position.set(1.95, 3.325, -3.95);
   group.add(backL, backR, backBot, backTop);
 
-  // Scenic Cottage Window + Exterior Misty Hills + Gentle Rain
+  // Cottage Dado Rail & Baseboard Trim
+  const dadoBackL = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.06, 0.06), timberMat);
+  dadoBackL.position.set(-2.15, 0.95, -3.82);
+  const dadoL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 8.1), timberMat);
+  dadoL.position.set(-4.66, 0.95, 0);
+  const dadoR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 8.1), timberMat);
+  dadoR.position.set(4.66, 0.95, 0);
+  group.add(dadoBackL, dadoL, dadoR);
+
+  // Scenic Cottage Window + Exterior Misty Hills + Gentle Rain + Fairy Bulbs
   const sill = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.08, 0.42), timberMat);
   sill.position.set(1.95, 0.95, -3.82);
   const wBarV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.9, 0.15), timberMat);
@@ -155,6 +166,13 @@ export function buildCottageWorld(
     }),
   );
   glass.position.set(1.95, 1.9, -3.9);
+  const winBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
+  for (let b = 0; b < 7; b++) {
+    const t = b / 6;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), winBulbMat);
+    bulb.position.set(THREE.MathUtils.lerp(0.75, 3.15, t), 2.8 - Math.sin(t * Math.PI) * 0.18, -3.8);
+    group.add(bulb);
+  }
   group.add(sill, wBarV, wBarH, glass);
 
   // Exterior misty hills visible through window
@@ -284,13 +302,13 @@ export function buildCottageWorld(
         map: textures.glowOrb,
         color: 0xffc878,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.18,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
     jHalo.position.y = -0.78;
-    jHalo.scale.set(0.65, 0.65, 1);
+    jHalo.scale.set(0.45, 0.45, 1);
     pivot.add(cord, jar, jHalo);
     group.add(pivot);
     fairyJarMaterials.push(jarMat);
@@ -320,44 +338,76 @@ export function buildCottageWorld(
   catBed.position.set(-1.05, 0, -1.75);
   const catBedRim = new THREE.Mesh(
     new THREE.TorusGeometry(0.42, 0.1, 10, 22),
-    new THREE.MeshStandardMaterial({ color: 0xc88062, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xc88062, roughness: 0.92 }),
   );
   catBedRim.rotation.x = Math.PI / 2;
   catBedRim.position.y = 0.1;
   const catBedPad = new THREE.Mesh(
     new THREE.CylinderGeometry(0.38, 0.38, 0.09, 18),
-    new THREE.MeshStandardMaterial({ color: 0xf4e4d0, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0xe6d4be, roughness: 0.95 }),
   );
   catBedPad.position.y = 0.05;
   catBed.add(catBedRim, catBedPad);
   group.add(catBed);
 
-  // Two Cozy Armchairs + Small Side Tea Table
-  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xe6d6c3, roughness: 0.88 });
+  // Two Cozy Armchairs with Throw Pillows + Small Side Tea Table
+  const cushionMat = new THREE.MeshStandardMaterial({
+    color: 0xdac8b4,
+    bumpMap: textures.fabricBump,
+    bumpScale: 0.012,
+    roughness: 0.95,
+  });
+  const throwPillowMat = new THREE.MeshStandardMaterial({ color: 0xd48d75, roughness: 0.86 });
   const chair1 = createCottageArmchair(timberMat, cushionMat);
   chair1.position.set(-2.35, 0, -0.35);
   chair1.rotation.y = 2.75;
+  const pillowA = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.12), throwPillowMat);
+  pillowA.position.set(0.12, 0.65, -0.14);
+  pillowA.rotation.set(-0.22, -0.25, 0.12);
+  chair1.add(pillowA);
+
   const chair2 = createCottageArmchair(timberMat, cushionMat);
   chair2.position.set(-0.2, 0, 0.65);
   chair2.rotation.y = -2.35;
+  const pillowB = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.12), throwPillowMat);
+  pillowB.position.set(-0.12, 0.65, -0.14);
+  pillowB.rotation.set(-0.22, 0.25, -0.12);
+  chair2.add(pillowB);
   group.add(chair1, chair2);
 
   const teaTable = new THREE.Group();
   teaTable.position.set(-1.25, 0, 0.65);
-  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 18), timberMat);
+  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 20), timberMat);
   tblTop.position.y = 0.5;
   const tblLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.14, 0.5, 12), timberMat);
   tblLeg.position.y = 0.25;
+  const teaTray = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.26, 0.024, 18),
+    new THREE.MeshStandardMaterial({ color: 0xe6d3ba, roughness: 0.45 }),
+  );
+  teaTray.position.y = 0.54;
   const teapot = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd98e6e, roughness: 0.35 }),
+    new THREE.SphereGeometry(0.11, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd98e6e, roughness: 0.3 }),
   );
-  teapot.position.set(0.06, 0.62, 0);
+  teapot.position.set(0.06, 0.63, 0);
+  const teapotSpout = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.025, 0.11, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd98e6e, roughness: 0.3 }),
+  );
+  teapotSpout.position.set(-0.1, 0.02, 0);
+  teapotSpout.rotation.z = 0.72;
+  teapot.add(teapotSpout);
   const teacup = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.04, 0.08, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf7efe4, roughness: 0.4 }),
+    new THREE.CylinderGeometry(0.052, 0.038, 0.075, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf9f2e9, roughness: 0.35 }),
   );
-  teacup.position.set(-0.14, 0.57, 0.08);
+  teacup.position.set(-0.14, 0.585, 0.08);
+  const saucer = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.065, 0.014, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf9f2e9, roughness: 0.35 }),
+  );
+  saucer.position.set(-0.14, 0.555, 0.08);
   const teaPourStream = new THREE.Mesh(
     new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8),
     new THREE.MeshBasicMaterial({ color: 0xe6a15c, transparent: true, opacity: 0.85 }),
@@ -377,25 +427,40 @@ export function buildCottageWorld(
     steamGroup.add(puff);
     steamPuffs.push(puff);
   }
-  teaTable.add(tblTop, tblLeg, teapot, teacup, teaPourStream, steamGroup);
+  teaTable.add(tblTop, tblLeg, teaTray, teapot, saucer, teacup, teaPourStream, steamGroup);
   group.add(teaTable);
 
-  // Wooden Shelves on Right Wall with Jars & Books
+  // Open Wooden Cottage Hutch Shelves on Right Wall with Jars & Plates
   const shelves = new THREE.Group();
   shelves.position.set(4.2, 0, -0.4);
-  const shelfCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.1, 1.8), timberMat);
-  shelfCabinet.position.y = 1.05;
-  shelfCabinet.castShadow = true;
-  shelfCabinet.receiveShadow = true;
-  shelves.add(shelfCabinet);
+  const hutchBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 1.8), timberMat);
+  hutchBack.position.set(0.32, 1.05, 0);
+  const hutchSideL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.1, 0.07), timberMat);
+  hutchSideL.position.set(0, 1.05, -0.86);
+  const hutchSideR = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.1, 0.07), timberMat);
+  hutchSideR.position.set(0, 1.05, 0.86);
+  shelves.add(hutchBack, hutchSideL, hutchSideR);
+  for (const hy of [0.06, 0.72, 1.4, 2.1]) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 1.8), timberMat);
+    plank.position.set(0, hy, 0);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    shelves.add(plank);
+  }
   const jarColors = [0xa8c3a0, 0xe2b782, 0xd48c7a, 0x8fa8be];
   for (let i = 0; i < 4; i++) {
     const jar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.09, 0.09, 0.2, 10),
-      new THREE.MeshStandardMaterial({ color: jarColors[i], roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: jarColors[i], roughness: 0.35 }),
     );
-    jar.position.set(-0.15, 2.2, -0.55 + i * 0.34);
+    jar.position.set(-0.08, 2.22, -0.55 + i * 0.36);
     shelves.add(jar);
+    const midJar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.18, 10),
+      new THREE.MeshStandardMaterial({ color: jarColors[(i + 1) % 4], roughness: 0.35 }),
+    );
+    midJar.position.set(-0.05, 1.52, -0.5 + i * 0.34);
+    shelves.add(midJar);
   }
   group.add(shelves);
 

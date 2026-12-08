@@ -4,6 +4,7 @@ import {
   BIRTHDAY_MESSAGE,
   clampToBounds,
   computeMovementVector,
+  computeResponsiveFov,
   decideNextCherryBehavior,
   findNearestInteractable,
   getNextWorldId,
@@ -74,6 +75,12 @@ test('computeMovementVector aligns forward input with camera yaw', () => {
   const right = computeMovementVector(0, 1, 0);
   assert.ok(Math.abs(right.x - 1) < 1e-6);
   assert.ok(Math.abs(right.z) < 1e-6);
+});
+
+test('computeResponsiveFov keeps desktop FOV steady and widens portrait mobile FOV', () => {
+  assert.equal(computeResponsiveFov(1440 / 900, 50), 50);
+  const mobileFov = computeResponsiveFov(390 / 844, 50);
+  assert.ok(mobileFov > 58 && mobileFov <= 64);
 });
 
 test('Cherry AI transitions smoothly from waking -> stretching -> idle, pouncing -> sitting, and chases butterflies in garden', () => {

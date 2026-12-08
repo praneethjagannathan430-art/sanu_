@@ -123,14 +123,21 @@ export function createCherryCat(contactShadowTex: THREE.Texture): CherryRig {
   cranium.castShadow = true;
   headGroup.add(cranium);
 
-  // Cream muzzle cheeks
+  // Cream muzzle cheeks + fluffy side tufts
   const muzzleGeo = new THREE.SphereGeometry(0.055, 14, 12);
   muzzleGeo.scale(1.15, 0.85, 0.95);
   const muzzleL = new THREE.Mesh(muzzleGeo, creamFurMat);
   muzzleL.position.set(-0.042, -0.04, 0.125);
   const muzzleR = new THREE.Mesh(muzzleGeo, creamFurMat);
   muzzleR.position.set(0.042, -0.04, 0.125);
-  headGroup.add(muzzleL, muzzleR);
+  const tuftGeo = new THREE.ConeGeometry(0.034, 0.065, 6);
+  const tuftL = new THREE.Mesh(tuftGeo, orangeFurMat);
+  tuftL.position.set(-0.148, -0.035, 0.04);
+  tuftL.rotation.z = 1.25;
+  const tuftR = new THREE.Mesh(tuftGeo, orangeFurMat);
+  tuftR.position.set(0.148, -0.035, 0.04);
+  tuftR.rotation.z = -1.25;
+  headGroup.add(muzzleL, muzzleR, tuftL, tuftR);
 
   // Nose
   const noseGeo = new THREE.ConeGeometry(0.022, 0.02, 3);

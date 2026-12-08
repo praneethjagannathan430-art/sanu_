@@ -6,6 +6,8 @@ export interface TextureLibrary {
   woodBump: THREE.CanvasTexture;
   stoneBump: THREE.CanvasTexture;
   fabricBump: THREE.CanvasTexture;
+  barkBump: THREE.CanvasTexture;
+  laceTrim: THREE.CanvasTexture;
   wovenRug: THREE.CanvasTexture;
   plasterWall: THREE.CanvasTexture;
   grassMeadow: THREE.CanvasTexture;
@@ -176,34 +178,81 @@ export function createProceduralTextures(maxAnisotropy: number): TextureLibrary 
   const wovenRug = finalizeColorTexture(rugC, aniso, 1, 1);
   const fabricBump = finalizeLinearTexture(fabBC, aniso, 2, 2);
 
-  // 5. Warm Pastel Plaster Wall
+  // 5. Warm Pastel Linen-Textured Plaster Wall
   const [wallC, wallCtx] = makeCanvas(256, 256);
-  wallCtx.fillStyle = '#efe5d8';
+  wallCtx.fillStyle = '#efe4d6';
   wallCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1400; i++) {
+  wallCtx.strokeStyle = 'rgba(255, 250, 244, 0.22)';
+  wallCtx.lineWidth = 1;
+  for (let x = 0; x < 256; x += 8) {
+    wallCtx.beginPath();
+    wallCtx.moveTo(x, 0);
+    wallCtx.lineTo(x, 256);
+    wallCtx.stroke();
+  }
+  for (let i = 0; i < 1600; i++) {
     const x = (i * 73) % 256;
     const y = (i * 137) % 256;
-    wallCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(165,140,115,0.06)';
+    wallCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(155,130,105,0.07)';
     wallCtx.fillRect(x, y, 3, 3);
   }
-  const plasterWall = finalizeColorTexture(wallC, aniso, 3, 2);
+  const plasterWall = finalizeColorTexture(wallC, aniso, 4, 2);
 
-  // 6. Lush Soft Meadow Grass
+  // 5b. Linear Tree Bark Groove Bump Map
+  const [barkBC, barkBCtx] = makeCanvas(128, 256);
+  barkBCtx.fillStyle = '#808080';
+  barkBCtx.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 38; i++) {
+    const x = (i * 11) % 128;
+    barkBCtx.strokeStyle = i % 2 === 0 ? '#424242' : '#bcbcbc';
+    barkBCtx.lineWidth = 2 + (i % 3);
+    barkBCtx.beginPath();
+    barkBCtx.moveTo(x, 0);
+    barkBCtx.bezierCurveTo(x + 4, 85, x - 4, 170, x, 256);
+    barkBCtx.stroke();
+  }
+  const barkBump = finalizeLinearTexture(barkBC, aniso, 2, 2);
+
+  // 5c. Scalloped Tablecloth Lace Trim Texture
+  const [laceC, laceCtx] = makeCanvas(256, 64);
+  laceCtx.clearRect(0, 0, 256, 64);
+  laceCtx.fillStyle = 'rgba(255, 249, 240, 0.94)';
+  laceCtx.fillRect(0, 0, 256, 30);
+  for (let x = 16; x < 256; x += 32) {
+    laceCtx.beginPath();
+    laceCtx.arc(x, 30, 16, 0, Math.PI, false);
+    laceCtx.fill();
+    laceCtx.strokeStyle = 'rgba(225, 198, 172, 0.7)';
+    laceCtx.lineWidth = 2;
+    laceCtx.stroke();
+  }
+  const laceTrim = finalizeColorTexture(laceC, aniso, 6, 1);
+
+  // 6. Lush Soft Meadow Grass with Clover & Wildflower Specks
   const [grassC, grassCtx] = makeCanvas(512, 512);
-  grassCtx.fillStyle = '#6f9b5f';
+  grassCtx.fillStyle = '#6c9c5c';
   grassCtx.fillRect(0, 0, 512, 512);
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 3600; i++) {
+  for (let c = 0; c < 80; c++) {
+    const cx = rand() * 512;
+    const cy = rand() * 512;
+    const cr = 12 + rand() * 24;
+    grassCtx.fillStyle = c % 2 === 0 ? 'rgba(92, 138, 76, 0.24)' : 'rgba(135, 180, 110, 0.2)';
+    grassCtx.beginPath();
+    grassCtx.arc(cx, cy, cr, 0, Math.PI * 2);
+    grassCtx.fill();
+  }
+  for (let i = 0; i < 3800; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
     const h = 4 + rand() * 8;
     const pick = i % 4;
     grassCtx.strokeStyle =
-      pick === 0 ? '#7fb06d' : pick === 1 ? '#5e884f' : pick === 2 ? '#8bbc77' : '#638f53';
+      pick === 0 ? '#80b26d' : pick === 1 ? '#5b864c' : pick === 2 ? '#90bf7b' : '#639054';
     grassCtx.lineWidth = 1.4;
     grassCtx.beginPath();
     grassCtx.moveTo(x, y);
@@ -336,6 +385,8 @@ export function createProceduralTextures(maxAnisotropy: number): TextureLibrary 
     woodBump,
     stoneBump,
     fabricBump,
+    barkBump,
+    laceTrim,
     wovenRug,
     plasterWall,
     grassMeadow,
@@ -351,6 +402,8 @@ export function createProceduralTextures(maxAnisotropy: number): TextureLibrary 
       woodBump.dispose();
       stoneBump.dispose();
       fabricBump.dispose();
+      barkBump.dispose();
+      laceTrim.dispose();
       wovenRug.dispose();
       plasterWall.dispose();
       grassMeadow.dispose();

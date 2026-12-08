@@ -81,10 +81,10 @@ export function buildBirthdayWorld(
   group.add(moonGroup);
 
   // Golden Sunset Lighting
-  const hemi = new THREE.HemisphereLight(0xffcfb3, 0x4b5c43, 0.9);
+  const hemi = new THREE.HemisphereLight(0xffcfb3, 0x4b5c43, 0.65);
   group.add(hemi);
 
-  const sunsetSun = new THREE.DirectionalLight(0xffb578, 2.0);
+  const sunsetSun = new THREE.DirectionalLight(0xffb578, 1.24);
   sunsetSun.position.set(-10, 7.5, -14);
   sunsetSun.castShadow = !isSoftwareGl;
   sunsetSun.shadow.mapSize.set(1024, 1024);
@@ -97,22 +97,37 @@ export function buildBirthdayWorld(
   sunsetSun.shadow.bias = -0.0005;
   group.add(sunsetSun);
 
-  const tableGlow = new THREE.PointLight(0xffcc88, 2.2, 8, 1.5);
+  const tableGlow = new THREE.PointLight(0xffcc88, 1.4, 7.5, 1.7);
   tableGlow.position.set(0, 2.1, 0);
   group.add(tableGlow);
 
-  // Garden Meadow Ground
+  // Garden Meadow Ground + Rolling Twilight Perimeter Hills
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(48, 48),
+    new THREE.CircleGeometry(52, 48),
     new THREE.MeshStandardMaterial({
       map: textures.grassMeadow,
-      color: 0xeedcc8,
-      roughness: 0.9,
+      color: 0xb6a996,
+      roughness: 0.96,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   group.add(ground);
+
+  const hillMatA = new THREE.MeshStandardMaterial({ color: 0x4d6b47, roughness: 0.95 });
+  const hillMatB = new THREE.MeshStandardMaterial({ color: 0x435e40, roughness: 0.95 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    const dist = 21 + (i % 3) * 4.5;
+    const radiusX = 7.5 + (i % 4) * 1.6;
+    const hill = new THREE.Mesh(
+      new THREE.SphereGeometry(radiusX, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      i % 2 === 0 ? hillMatA : hillMatB,
+    );
+    hill.scale.set(1.25, 0.34 + (i % 3) * 0.08, 1.15);
+    hill.position.set(Math.cos(a) * dist, -0.35, Math.sin(a) * dist);
+    group.add(hill);
+  }
 
   // Stepping stone path leading to the birthday table
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -128,8 +143,14 @@ export function buildBirthdayWorld(
   }
 
   // Surrounding Sunset Garden Trees & Wooden Fairy-Light Posts
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3e2b, roughness: 0.9 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3e2b,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.035,
+    roughness: 0.9,
+  });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x557c4b, roughness: 0.85 });
+  const blossomTreeMat = new THREE.MeshStandardMaterial({ color: 0xdfb2bd, roughness: 0.8 });
   const postMat = new THREE.MeshStandardMaterial({
     map: textures.woodDark,
     color: 0xffffff,
@@ -152,7 +173,7 @@ export function buildBirthdayWorld(
     circles.push({ x: px, z: pz, radius: 0.28 });
   }
 
-  // Catenary fairy light strings connecting the 4 posts
+  // Catenary fairy light strings connecting the 4 posts with Edison halos & fabric bunting flags
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a3 });
   const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b302a, roughness: 0.8 });
   const pairs: [[number, number], [number, number]][] = [
@@ -165,6 +186,9 @@ export function buildBirthdayWorld(
   ];
 
   const fairyBulbs: THREE.Mesh[] = [];
+  const flagColors = [0xf7b2c4, 0xffe09c, 0xa8d8ea, 0xffb899];
+  const flagGeo = new THREE.CircleGeometry(0.125, 3);
+  flagGeo.rotateZ(-Math.PI / 6);
   for (const [[ax, az], [bx, bz]] of pairs) {
     const pts: THREE.Vector3[] = [];
     const steps = 12;
@@ -183,47 +207,65 @@ export function buildBirthdayWorld(
     const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.015, 6, false), cordMat);
     group.add(cord);
 
+    const cordYaw = Math.atan2(bz - az, bx - ax);
     for (let b = 1; b < steps; b += 2) {
       const p = curve.getPoint(b / steps);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), bulbMat);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), bulbMat);
       bulb.position.copy(p);
-      bulb.position.y -= 0.05;
+      bulb.position.y -= 0.045;
       group.add(bulb);
       fairyBulbs.push(bulb);
 
-      // Pastel bunting flag pennants along the outer perimeter cords
-      const flagColors = [0xf7b2c4, 0xffe09c, 0xa8d8ea, 0xffb899];
+      const bHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: textures.glowOrb,
+          color: 0xffd796,
+          transparent: true,
+          opacity: 0.18,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      bHalo.position.copy(bulb.position);
+      bHalo.scale.set(0.28, 0.28, 1);
+      group.add(bHalo);
+
       const flag = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.18, 3),
+        flagGeo,
         new THREE.MeshStandardMaterial({
           color: flagColors[b % flagColors.length],
           roughness: 0.72,
+          side: THREE.DoubleSide,
         }),
       );
       flag.position.copy(p);
-      flag.position.y -= 0.15;
-      flag.rotation.x = Math.PI;
+      flag.position.y -= 0.14;
+      flag.rotation.y = cordYaw;
+      flag.scale.set(1, 1.3, 1);
       group.add(flag);
     }
   }
 
-  // Perimeter trees & flowering bushes
-  for (let i = 0; i < 18; i++) {
-    const ang = (i / 18) * Math.PI * 2;
-    const dist = 10.5 + (i % 3) * 2.1;
+  // Perimeter trees & flowering sunset cherry-blossom trees
+  for (let i = 0; i < 20; i++) {
+    const ang = (i / 20) * Math.PI * 2;
+    const dist = 10.6 + (i % 3) * 2.2;
     const tx = Math.cos(ang) * dist;
     const tz = Math.sin(ang) * dist;
     const tree = new THREE.Group();
     tree.position.set(tx, 0, tz);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 2.2, 8), trunkMat);
-    trunk.position.y = 1.1;
-    const crown1 = new THREE.Mesh(new THREE.SphereGeometry(1.18, 12, 10), leafMat);
-    crown1.position.y = 2.6;
-    const crown2 = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), leafMat);
-    crown2.position.set(-0.62, 2.25, 0.25);
-    const crown3 = new THREE.Mesh(new THREE.SphereGeometry(0.88, 10, 8), leafMat);
-    crown3.position.set(0.65, 2.35, -0.2);
-    tree.add(trunk, crown1, crown2, crown3);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.3, 8), trunkMat);
+    trunk.position.y = 1.15;
+    const cMat = i % 4 === 1 ? blossomTreeMat : leafMat;
+    const crown1 = new THREE.Mesh(new THREE.SphereGeometry(1.22, 12, 10), cMat);
+    crown1.position.y = 2.65;
+    const crown2 = new THREE.Mesh(new THREE.SphereGeometry(0.88, 10, 8), cMat);
+    crown2.position.set(-0.65, 2.28, 0.28);
+    const crown3 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), cMat);
+    crown3.position.set(0.68, 2.38, -0.22);
+    const crown4 = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), cMat);
+    crown4.position.set(0.15, 3.15, 0.25);
+    tree.add(trunk, crown1, crown2, crown3, crown4);
     group.add(tree);
   }
 
@@ -236,9 +278,9 @@ export function buildBirthdayWorld(
   );
   const fColors = [
     new THREE.Color(0xf7b2c4),
-    new THREE.Color(0xffdfa3),
+    new THREE.Color(0xffe184),
     new THREE.Color(0xf59d7a),
-    new THREE.Color(0xfff5ec),
+    new THREE.Color(0xfff5e8),
   ];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < flowerCount; i++) {
@@ -267,66 +309,133 @@ export function buildBirthdayWorld(
   tableTop.castShadow = true;
   tableTop.receiveShadow = true;
 
-  // Cream linen tablecloth
+  // Cream linen tablecloth + scalloped lace hem trim
   const cloth = new THREE.Mesh(
     new THREE.CylinderGeometry(1.21, 1.32, 0.32, 28),
-    new THREE.MeshStandardMaterial({ color: 0xfbf3ea, roughness: 0.86 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xe7d8c6,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.012,
+      roughness: 0.95,
+    }),
   );
   cloth.position.y = 0.7;
   cloth.receiveShadow = true;
-  tableGroup.add(tableLeg, tableTop, cloth);
+  const laceSkirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.325, 1.355, 0.14, 32, 1, true),
+    new THREE.MeshStandardMaterial({
+      map: textures.laceTrim,
+      color: 0xefe3d4,
+      transparent: true,
+      alphaTest: 0.15,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+    }),
+  );
+  laceSkirt.position.y = 0.51;
+  tableGroup.add(tableLeg, tableTop, cloth, laceSkirt);
 
-  // Small decorative plates & flower vase
-  const plateMat = new THREE.MeshStandardMaterial({ color: 0xfff8f2, roughness: 0.35 });
+  // Gold-rimmed decorative plates, ceramic teacups & flower vase
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0xf4eadf, roughness: 0.6 });
+  const goldRimMat = new THREE.MeshStandardMaterial({
+    color: 0xdab25d,
+    roughness: 0.45,
+    metalness: 0.4,
+  });
   for (const [px, pz] of [
     [-0.65, 0.45],
     [0.65, 0.45],
   ]) {
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.03, 16), plateMat);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.03, 18), plateMat);
     plate.position.set(px, 0.87, pz);
-    tableGroup.add(plate);
+    const plateRim = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.008, 8, 20), goldRimMat);
+    plateRim.rotation.x = Math.PI / 2;
+    plateRim.position.set(px, 0.885, pz);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.085, 12), plateMat);
+    cup.position.set(px + (px > 0 ? 0.16 : -0.16), 0.9, pz - 0.14);
+    tableGroup.add(plate, plateRim, cup);
   }
   const vase = new THREE.Mesh(
     new THREE.CylinderGeometry(0.08, 0.1, 0.24, 12),
-    new THREE.MeshStandardMaterial({ color: 0xe6a59e, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0xd9948d, roughness: 0.5 }),
   );
   vase.position.set(-0.58, 0.98, -0.45);
   const vaseFlower = new THREE.Mesh(
     new THREE.SphereGeometry(0.14, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0xf6b9c8, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: 0xeaa4b6, roughness: 0.8 }),
   );
   vaseFlower.position.set(-0.58, 1.14, -0.45);
   tableGroup.add(vase, vaseFlower);
 
-  // Multi-Tiered Birthday Cake at Center of Table
+  // Multi-Tiered Strawberry-Cream & Gold Birthday Cake at Center of Table
   const cakeGroup = new THREE.Group();
   cakeGroup.position.set(0, 0.86, 0);
 
   const cakeStand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.25, 0.09, 20),
-    new THREE.MeshStandardMaterial({ color: 0xf4e8da, roughness: 0.25, metalness: 0.15 }),
+    new THREE.CylinderGeometry(0.43, 0.26, 0.09, 22),
+    new THREE.MeshStandardMaterial({ color: 0xe6d7c6, roughness: 0.55, metalness: 0.08 }),
   );
   cakeStand.position.y = 0.045;
   const tier1 = new THREE.Mesh(
     new THREE.CylinderGeometry(0.36, 0.37, 0.22, 24),
-    new THREE.MeshStandardMaterial({ color: 0xfce9d8, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0xf0d6be, roughness: 0.82 }),
   );
   tier1.position.y = 0.2;
   tier1.castShadow = true;
+  const tier1Pipe = new THREE.Mesh(
+    new THREE.TorusGeometry(0.365, 0.018, 8, 28),
+    new THREE.MeshStandardMaterial({ color: 0xf4e8da, roughness: 0.7 }),
+  );
+  tier1Pipe.rotation.x = Math.PI / 2;
+  tier1Pipe.position.y = 0.1;
+
   const tier2 = new THREE.Mesh(
     new THREE.CylinderGeometry(0.24, 0.25, 0.18, 22),
-    new THREE.MeshStandardMaterial({ color: 0xf7cfd2, roughness: 0.62 }),
+    new THREE.MeshStandardMaterial({ color: 0xeebdc2, roughness: 0.78 }),
   );
   tier2.position.y = 0.4;
   tier2.castShadow = true;
-  cakeGroup.add(cakeStand, tier1, tier2);
+  const tier2Pipe = new THREE.Mesh(
+    new THREE.TorusGeometry(0.25, 0.016, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0xfff8f2, roughness: 0.45 }),
+  );
+  tier2Pipe.rotation.x = Math.PI / 2;
+  tier2Pipe.position.y = 0.31;
+
+  // Pastel strawberry glaze collar on top tier
+  const glazeCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.245, 0.248, 0.032, 22),
+    new THREE.MeshStandardMaterial({ color: 0xf19ba8, roughness: 0.32 }),
+  );
+  glazeCap.position.y = 0.485;
+
+  // Golden star cake topper standing behind candles
+  const starTopper = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.055, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffe07d,
+      emissive: 0xffb336,
+      emissiveIntensity: 0.4,
+      metalness: 0.7,
+      roughness: 0.25,
+    }),
+  );
+  starTopper.scale.set(1, 1.25, 0.45);
+  starTopper.position.set(0, 0.66, -0.02);
+  const starStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008, 0.008, 0.18, 6),
+    goldRimMat,
+  );
+  starStem.position.set(0, 0.56, -0.02);
+
+  cakeGroup.add(cakeStand, tier1, tier1Pipe, tier2, tier2Pipe, glazeCap, starStem, starTopper);
 
   // Frosting cherry berries around cake top
   const berryMat = new THREE.MeshStandardMaterial({ color: 0xd95f67, roughness: 0.35 });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const berry = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), berryMat);
-    berry.position.set(Math.cos(a) * 0.2, 0.5, Math.sin(a) * 0.2);
+    berry.position.set(Math.cos(a) * 0.2, 0.505, Math.sin(a) * 0.2);
     cakeGroup.add(berry);
   }
 
@@ -340,8 +449,8 @@ export function buildBirthdayWorld(
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd066 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
-    const cx = Math.cos(a) * 0.11;
-    const cz = Math.sin(a) * 0.11;
+    const cx = Math.cos(a) * 0.115;
+    const cz = Math.sin(a) * 0.115;
     const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.15, 8), candleMat);
     candle.position.set(cx, 0.56, cz);
     const flame = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.065, 8), flameMat);
